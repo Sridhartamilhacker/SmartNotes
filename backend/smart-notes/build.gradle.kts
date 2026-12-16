@@ -23,6 +23,8 @@ dependencies {
 	implementation("org.springframework.boot:spring-boot-starter-flyway")
 	implementation("org.springframework.boot:spring-boot-starter-webmvc")
 	implementation("org.springframework.boot:spring-boot-starter-validation")
+	implementation("org.springdoc:springdoc-openapi-starter-webmvc-api:3.2.0")
+	implementation("com.scalar.maven:scalar-webmvc:0.6.74")
 	implementation("org.flywaydb:flyway-mysql")
 	implementation("org.mariadb.jdbc:mariadb-java-client:4.0.0")
 	compileOnly("org.projectlombok:lombok")

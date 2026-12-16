@@ -22,7 +22,7 @@ public interface PageRepository extends JpaRepository<Page, Long> {
             p.id, p.parentId, p.title, p.sortOrder, p.description, p.createdAt, p.updatedAt
         )
         from Page p
-        where p.userid = ?1 and p.parentId = ?2 and p.isDeleted = false
+        where p.userId = ?1 and p.parentId = ?2 and p.isDeleted = false
         order by p.sortOrder asc
 """
     )

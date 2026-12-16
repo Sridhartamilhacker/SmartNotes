@@ -13,8 +13,8 @@ public interface BlockRepository extends JpaRepository<Block, Long> {
      b.id, b.parentBlockId,b.type,b.content,b.sortOrder,b.createdAt,b.updatedAt
     )
     from Block b
-    where p.pageId = ?1 and isDeleted = false
-    order by p.sortOrder asc
+    where b.pageId = ?1 and b.isDeleted = false
+    order by b.sortOrder asc
 """)
     List<BlockResponse> findAllByPageId(Long pageId);
 }

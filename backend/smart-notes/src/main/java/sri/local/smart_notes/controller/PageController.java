@@ -11,7 +11,7 @@ import sri.local.smart_notes.service.PageService;
 import java.util.List;
 
 @RestController
-@RequestMapping("/api/{userId}/pages")
+@RequestMapping(value = "/api/{userId}/pages", produces = "application/json")
 @RequiredArgsConstructor
 public class PageController {
     private final PageService pageService;
@@ -21,7 +21,7 @@ public class PageController {
         var pages = pageService.findAllRootPagesByUser(userId);
         return ResponseEntity.ok(pages);
     }
-    @GetMapping
+    @GetMapping(params = "pageId")
     public ResponseEntity<List<PageResponse>> getAllChildPages(@PathVariable Long userId, @RequestParam Long pageId){
         var pages = pageService.findAllChildPages(userId,pageId);
         return ResponseEntity.ok(pages);
