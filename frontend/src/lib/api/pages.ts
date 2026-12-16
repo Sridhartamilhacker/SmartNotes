@@ -1,0 +1,123 @@
+export type BlockType = 'H1' | 'H2' | 'H3' | 'H4' | 'H5' | 'IMAGE' | 'CODE' | 'TEXT';
+
+export interface PageResponse {
+  id: number;
+  parent_id: number | null;
+  title: string;
+  sortOrder: number;
+  description: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface BlockResponse {
+  id: number;
+  parentBlockId: number | null;
+  type: BlockType;
+  content: string;
+  sortOrder: number;
+  createdAt: string;
+  updateAt: string;
+}
+
+export const DEFAULT_USER_ID = 1;
+
+const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/$/, '');
+
+async function throwResponseError(response: Response): Promise<never> {
+  let message = `Request failed with HTTP ${response.status}`;
+  try {
+    const raw = await response.text();
+    if (raw) {
+      const body = JSON.parse(raw) as { message?: string; error?: string };
+      if (body.message) message = body.message;
+      else if (body.error) message = body.error;
+    }
+  } catch {
+    // Ignore non-JSON error payloads
+  }
+  throw new Error(message);
+}
+
+async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(`${API_BASE}${url}`, {
+    ...init,
+    headers: {
+      Accept: 'application/json',
+      ...(init?.headers ?? {}),
+    },
+  });
+
+  if (!response.ok) {
+    await throwResponseError(response);
+  }
+
+  return (await response.json()) as T;
+}
+
+/** GET /api/{userId}/pages — loads top-level root pages for the user. */
+export async function fetchRootPages(
+  userId: number = DEFAULT_USER_ID,
+  signal?: AbortSignal,
+): Promise<PageResponse[]> {
+  const pages = await requestJson<PageResponse[]>(`/api/${userId}/pages`, { signal });
+  return [...pages].sort((a, b) => a.sortOrder - b.sortOrder);
+}
+
+/** GET /api/{userId}/pages?pageId={pageId} — loads direct child pages of a page. */
+export async function fetchChildPages(
+  pageId: number,
+  userId: number = DEFAULT_USER_ID,
+  signal?: AbortSignal,
+): Promise<PageResponse[]> {
+  const params = new URLSearchParams({ pageId: String(pageId) });
+  const pages = await requestJson<PageResponse[]>(`/api/${userId}/pages?${params.toString()}`, { signal });
+  return [...pages].sort((a, b) => a.sortOrder - b.sortOrder);
+}
+
+/** GET /api/{userId}/pages/{pageId} — loads blocks belonging to a page. */
+export async function fetchPageBlocks(
+  pageId: number,
+  userId: number = DEFAULT_USER_ID,
+  signal?: AbortSignal,
+): Promise<BlockResponse[]> {
+  const blocks = await requestJson<BlockResponse[]>(`/api/${userId}/pages/${pageId}`, { signal });
+  return [...blocks].sort((a, b) => a.sortOrder - b.sortOrder);
+}
+
+/**
+ * PATCH /api/{userId}/pages/{pageId} — updates a page title (including optional leading emoji).
+ * Backend returns ResponseEntity<String> with the updated title string.
+ */
+export async function updatePageTitle(
+  pageId: number,
+  title: string,
+  userId: number = DEFAULT_USER_ID,
+): Promise<string> {
+  const response = await fetch(`${API_BASE}/api/${userId}/pages/${pageId}`, {
+    method: 'PATCH',
+    headers: {
+      Accept: 'application/json, text/plain',
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ title }),
+  });
+
+  if (!response.ok) {
+    await throwResponseError(response);
+  }
+
+  const raw = await response.text();
+  if (!raw) return title;
+
+  // Handle either plain string ("🚀 Title") or JSON-quoted string ("\"🚀 Title\"")
+  if (raw.startsWith('"') && raw.endsWith('"')) {
+    try {
+      const parsed = JSON.parse(raw);
+      if (typeof parsed === 'string') return parsed;
+    } catch {
+      // Fall through to raw response text
+    }
+  }
+  return raw;
+}

@@ -6,6 +6,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import sri.local.smart_notes.exception.UserNotFoundException;
 import sri.local.smart_notes.model.dto.PageResponse;
+import sri.local.smart_notes.model.dto.PageTitleUpdateRequest;
 import sri.local.smart_notes.repository.PageRepository;
 
 import java.util.List;
@@ -27,6 +28,15 @@ public class PageService {
             throw new UserNotFoundException("The user with " + userId + " Not Found");
         }
         return pageRepo.findAllByParentId(userId,pageId);
+    }
+
+    @Transactional
+    public String updatePageTitle(@NotNull Long pageId, @NotNull Long userId, PageTitleUpdateRequest req){
+        if(userId != 1){
+            throw new UserNotFoundException("The user with " + userId + " Not Found");
+        }
+        pageRepo.updatePageTitle(req.title(), pageId);
+        return req.title();
     }
 
 }

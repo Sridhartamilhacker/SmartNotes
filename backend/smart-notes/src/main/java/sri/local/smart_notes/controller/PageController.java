@@ -3,8 +3,11 @@ package sri.local.smart_notes.controller;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+
+import jakarta.validation.Valid;
 import sri.local.smart_notes.model.dto.BlockResponse;
 import sri.local.smart_notes.model.dto.PageResponse;
+import sri.local.smart_notes.model.dto.PageTitleUpdateRequest;
 import sri.local.smart_notes.service.BlockService;
 import sri.local.smart_notes.service.PageService;
 
@@ -30,5 +33,16 @@ public class PageController {
     public ResponseEntity<List<BlockResponse>> getAllBlocksByPage(@PathVariable Long pageId){
         var blocks = blockService.findAllBlocksByPage(pageId);
         return ResponseEntity.ok(blocks);
+    }
+
+    @PatchMapping("/{pageId}")
+    public ResponseEntity<String> updatePageTitle(
+        @PathVariable Long userId, 
+        @PathVariable Long pageId, 
+        @Valid @RequestBody PageTitleUpdateRequest req
+    )
+    {
+        var res = pageService.updatePageTitle(pageId, userId, req);
+        return ResponseEntity.ok(res);
     }
 }
