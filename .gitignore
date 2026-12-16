@@ -1,0 +1,25 @@
+# Environment variables (never commit real secrets)
+.env
+.env.local
+backend/.env
+frontend/.env
+frontend/.env.local
+
+# Frontend
+frontend/node_modules/
+frontend/dist/
+frontend/.svelte-kit/
+
+# Backend (Maven / Gradle / IDEs)
+backend/target/
+backend/build/
+backend/.gradle/
+backend/*.iml
+.idea/
+.vscode/
+
+# OS & Logs
+.DS_Store
+*.log
+backend/smart-notes/src/main/resources/application.yaml
+backend/smart-notes/src/main/resources/application-local.yaml

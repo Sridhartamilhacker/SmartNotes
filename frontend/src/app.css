@@ -1,0 +1,207 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  color-scheme: light dark;
+
+  /* Single Canonical Color Palette (Light & Dark) */
+  --sn-bg-light: #ffffff;
+  --sn-bg-dark: #191919;
+  --sn-sidebar-light: #fbfbfa;
+  --sn-sidebar-dark: #202020;
+  --sn-surface-light: #f7f7f5;
+  --sn-surface-dark: #252525;
+  --sn-hover-light: #efefef;
+  --sn-hover-dark: #2c2c2c;
+  --sn-border-light: #e0e0de;
+  --sn-border-dark: #383838;
+  --sn-ink-light: #37352f;
+  --sn-ink-dark: #ebebea;
+  --sn-muted-light: #5f5e5b;
+  --sn-muted-dark: #a6a6a3;
+  --sn-accent-light: #1b6ec2;
+  --sn-accent-dark: #63a9db;
+  --sn-accent-hover-light: #155aa0;
+  --sn-accent-hover-dark: #7bb8e3;
+  --sn-accent-ink-light: #ffffff;
+  --sn-accent-ink-dark: #0f1720;
+  --sn-success-light: #15803d;
+  --sn-success-dark: #4ade80;
+  --sn-success-surface-light: #f0fdf4;
+  --sn-success-surface-dark: #18291f;
+  --sn-danger-light: #c9372c;
+  --sn-danger-dark: #f87171;
+  --sn-danger-ink-light: #ffffff;
+  --sn-danger-ink-dark: #191919;
+  --sn-danger-surface-light: #fef2f2;
+  --sn-danger-surface-dark: #2f1b1b;
+
+  /* Baseline fallback before light-dark() */
+  --sn-bg: var(--sn-bg-light);
+  --sn-sidebar: var(--sn-sidebar-light);
+  --sn-surface: var(--sn-surface-light);
+  --sn-hover: var(--sn-hover-light);
+  --sn-border: var(--sn-border-light);
+  --sn-ink: var(--sn-ink-light);
+  --sn-muted: var(--sn-muted-light);
+  --sn-accent: var(--sn-accent-light);
+  --sn-accent-hover: var(--sn-accent-hover-light);
+  --sn-accent-ink: var(--sn-accent-ink-light);
+  --sn-success: var(--sn-success-light);
+  --sn-success-surface: var(--sn-success-surface-light);
+  --sn-danger: var(--sn-danger-light);
+  --sn-danger-ink: var(--sn-danger-ink-light);
+  --sn-danger-surface: var(--sn-danger-surface-light);
+
+  @media (prefers-color-scheme: dark) {
+    --sn-bg: var(--sn-bg-dark);
+    --sn-sidebar: var(--sn-sidebar-dark);
+    --sn-surface: var(--sn-surface-dark);
+    --sn-hover: var(--sn-hover-dark);
+    --sn-border: var(--sn-border-dark);
+    --sn-ink: var(--sn-ink-dark);
+    --sn-muted: var(--sn-muted-dark);
+    --sn-accent: var(--sn-accent-dark);
+    --sn-accent-hover: var(--sn-accent-hover-dark);
+    --sn-accent-ink: var(--sn-accent-ink-dark);
+    --sn-success: var(--sn-success-dark);
+    --sn-success-surface: var(--sn-success-surface-dark);
+    --sn-danger: var(--sn-danger-dark);
+    --sn-danger-ink: var(--sn-danger-ink-dark);
+    --sn-danger-surface: var(--sn-danger-surface-dark);
+  }
+
+  &:has(> head > meta[name="color-scheme"][content="dark"]) {
+    color-scheme: dark;
+  }
+
+  &:has(> head > meta[name="color-scheme"][content="light"]) {
+    color-scheme: light;
+  }
+
+  @supports (color: light-dark(white, black)) {
+    --sn-bg: light-dark(var(--sn-bg-light), var(--sn-bg-dark));
+    --sn-sidebar: light-dark(var(--sn-sidebar-light), var(--sn-sidebar-dark));
+    --sn-surface: light-dark(var(--sn-surface-light), var(--sn-surface-dark));
+    --sn-hover: light-dark(var(--sn-hover-light), var(--sn-hover-dark));
+    --sn-border: light-dark(var(--sn-border-light), var(--sn-border-dark));
+    --sn-ink: light-dark(var(--sn-ink-light), var(--sn-ink-dark));
+    --sn-muted: light-dark(var(--sn-muted-light), var(--sn-muted-dark));
+    --sn-accent: light-dark(var(--sn-accent-light), var(--sn-accent-dark));
+    --sn-accent-hover: light-dark(var(--sn-accent-hover-light), var(--sn-accent-hover-dark));
+    --sn-accent-ink: light-dark(var(--sn-accent-ink-light), var(--sn-accent-ink-dark));
+    --sn-success: light-dark(var(--sn-success-light), var(--sn-success-dark));
+    --sn-success-surface: light-dark(var(--sn-success-surface-light), var(--sn-success-surface-dark));
+    --sn-danger: light-dark(var(--sn-danger-light), var(--sn-danger-dark));
+    --sn-danger-ink: light-dark(var(--sn-danger-ink-light), var(--sn-danger-ink-dark));
+    --sn-danger-surface: light-dark(var(--sn-danger-surface-light), var(--sn-danger-surface-dark));
+  }
+
+  accent-color: var(--sn-accent);
+  scrollbar-color: var(--sn-muted) transparent;
+}
+
+html,
+body,
+#app {
+  block-size: 100%;
+  background-color: var(--sn-bg);
+  color: var(--sn-ink);
+  font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+}
+
+/* Shared Button Variants — Always use these instead of ad-hoc button colors */
+.sn-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  min-block-size: 1.75rem;
+  padding: 0.375rem 0.625rem;
+  border-radius: 0.375rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1.25;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+  cursor: pointer;
+}
+
+.sn-btn:disabled,
+.sn-btn[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.sn-btn-primary {
+  background-color: var(--sn-accent);
+  color: var(--sn-accent-ink);
+  border: 1px solid transparent;
+}
+
+.sn-btn-primary:hover:not(:disabled, [aria-disabled="true"]) {
+  background-color: var(--sn-accent-hover);
+}
+
+.sn-btn-secondary {
+  background-color: var(--sn-surface);
+  color: var(--sn-ink);
+  border: 1px solid var(--sn-border);
+}
+
+.sn-btn-secondary:hover:not(:disabled, [aria-disabled="true"]) {
+  background-color: var(--sn-hover);
+}
+
+.sn-btn-ghost {
+  background-color: transparent;
+  color: var(--sn-muted);
+  border: 1px solid transparent;
+}
+
+.sn-btn-ghost:hover:not(:disabled, [aria-disabled="true"]) {
+  background-color: var(--sn-hover);
+  color: var(--sn-ink);
+}
+
+.sn-btn-danger {
+  background-color: var(--sn-danger-surface);
+  color: var(--sn-danger);
+  border: 1px solid var(--sn-danger);
+}
+
+.sn-btn-danger:hover:not(:disabled, [aria-disabled="true"]) {
+  background-color: var(--sn-danger);
+  color: var(--sn-danger-ink);
+}
+
+.visually-hidden:where(:not(:focus-within, :active)) {
+  position: absolute !important;
+  clip-path: inset(50%) !important;
+  overflow: hidden !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  white-space: nowrap !important;
+}
+
+.skip-link:focus-visible {
+  position: fixed;
+  inset-block-start: 0.75rem;
+  inset-inline-start: 0.75rem;
+  z-index: 50;
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.375rem;
+  background-color: var(--sn-bg);
+  color: var(--sn-ink);
+  border: 1px solid var(--sn-border);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+:where(a:any-link, button, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--sn-accent);
+  outline-offset: 2px;
+}
