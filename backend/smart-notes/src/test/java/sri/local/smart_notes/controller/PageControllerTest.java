@@ -1,6 +1,5 @@
 package sri.local.smart_notes.controller;
 
-import jakarta.servlet.ServletException;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -23,7 +22,6 @@ import sri.local.smart_notes.service.PageService;
 import java.time.Instant;
 import java.util.List;
 
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
@@ -63,13 +61,13 @@ class PageControllerTest {
     }
 
     @Test
-    void getAllRootPages_propagatesUserNotFoundException() {
+    void getAllRootPages_returnsNotFound_whenUserMissing() throws Exception {
         when(pageService.findAllRootPagesByUser(2L))
                 .thenThrow(new UserNotFoundException("The user with 2 Not Found"));
 
-        assertThatThrownBy(() -> mockMvc.perform(get("/api/2/pages")))
-                .isInstanceOf(ServletException.class)
-                .hasCauseInstanceOf(UserNotFoundException.class);
+        mockMvc.perform(get("/api/2/pages"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.detail").value("The user with 2 Not Found"));
     }
 
     @Test
@@ -85,13 +83,13 @@ class PageControllerTest {
     }
 
     @Test
-    void getAllChildPages_propagatesUserNotFoundException() {
+    void getAllChildPages_returnsNotFound_whenUserMissing() throws Exception {
         when(pageService.findAllChildPages(2L, 10L))
                 .thenThrow(new UserNotFoundException("The user with 2 Not Found"));
 
-        assertThatThrownBy(() -> mockMvc.perform(get("/api/2/pages").param("pageId", "10")))
-                .isInstanceOf(ServletException.class)
-                .hasCauseInstanceOf(UserNotFoundException.class);
+        mockMvc.perform(get("/api/2/pages").param("pageId", "10"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.detail").value("The user with 2 Not Found"));
     }
 
     @Test
@@ -107,13 +105,13 @@ class PageControllerTest {
     }
 
     @Test
-    void getAllBlocksByPage_propagatesPageNotFoundException() {
+    void getAllBlocksByPage_returnsNotFound_whenPageMissing() throws Exception {
         when(blockService.findAllBlocksByPage(999L))
                 .thenThrow(new PageNotFoundException("Page not found"));
 
-        assertThatThrownBy(() -> mockMvc.perform(get("/api/1/pages/999")))
-                .isInstanceOf(ServletException.class)
-                .hasCauseInstanceOf(PageNotFoundException.class);
+        mockMvc.perform(get("/api/1/pages/999"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.detail").value("Page not found"));
     }
 
     @Test
@@ -152,17 +150,17 @@ class PageControllerTest {
     }
 
     @Test
-    void createPage_propagatesPageNotFoundException_whenParentMissing() {
+    void createPage_returnsNotFound_whenParentMissing() throws Exception {
         when(pageService.createPage(eq(1L), any(PageCreationRequest.class)))
                 .thenThrow(new PageNotFoundException("Parent not found"));
 
-        assertThatThrownBy(() -> mockMvc.perform(post("/api/1/pages")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("""
-                        {"parentId":404,"title":"Child"}
-                        """)))
-                .isInstanceOf(ServletException.class)
-                .hasCauseInstanceOf(PageNotFoundException.class);
+        mockMvc.perform(post("/api/1/pages")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"parentId":404,"title":"Child"}
+                                """))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.detail").value("Parent not found"));
     }
 
     @Test
@@ -200,17 +198,17 @@ class PageControllerTest {
     }
 
     @Test
-    void updatePageTitle_propagatesPageNotFoundException() {
+    void updatePageTitle_returnsNotFound_whenPageMissing() throws Exception {
         when(pageService.updatePageTitle(eq(999L), eq(1L), any(PageUpdateRequest.class)))
                 .thenThrow(new PageNotFoundException("Page not found"));
 
-        assertThatThrownBy(() -> mockMvc.perform(patch("/api/1/pages/999")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("""
-                        {"title":"Updated"}
-                        """)))
-                .isInstanceOf(ServletException.class)
-                .hasCauseInstanceOf(PageNotFoundException.class);
+        mockMvc.perform(patch("/api/1/pages/999")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"title":"Updated"}
+                                """))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.detail").value("Page not found"));
     }
 
     @Test
@@ -251,17 +249,17 @@ class PageControllerTest {
     }
 
     @Test
-    void createBlock_propagatesBlockNotFoundException_whenParentMissing() {
+    void createBlock_returnsNotFound_whenParentMissing() throws Exception {
         when(blockService.createBlock(eq(1L), eq(10L), any(BlockCreationRequest.class)))
                 .thenThrow(new BlockNotFoundException("Block not found"));
 
-        assertThatThrownBy(() -> mockMvc.perform(post("/api/1/pages/10/blocks")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("""
-                        {"parentId":404,"type":"TEXT","content":"Hello"}
-                        """)))
-                .isInstanceOf(ServletException.class)
-                .hasCauseInstanceOf(BlockNotFoundException.class);
+        mockMvc.perform(post("/api/1/pages/10/blocks")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"parentId":404,"type":"TEXT","content":"Hello"}
+                                """))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.detail").value("Block not found"));
     }
 
     @Test
@@ -282,16 +280,16 @@ class PageControllerTest {
     }
 
     @Test
-    void updateBlock_propagatesBlockNotFoundException() {
+    void updateBlock_returnsNotFound_whenBlockMissing() throws Exception {
         when(blockService.updateBlock(eq(1L), eq(10L), eq(404L), any(BlockUpdateRequest.class)))
                 .thenThrow(new BlockNotFoundException("Block not found"));
 
-        assertThatThrownBy(() -> mockMvc.perform(patch("/api/1/pages/10/blocks/404")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("""
-                        {"content":"Updated"}
-                        """)))
-                .isInstanceOf(ServletException.class)
-                .hasCauseInstanceOf(BlockNotFoundException.class);
+        mockMvc.perform(patch("/api/1/pages/10/blocks/404")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"content":"Updated"}
+                                """))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.detail").value("Block not found"));
     }
 }
