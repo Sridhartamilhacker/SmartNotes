@@ -18,6 +18,10 @@
   let draftTitleText = $state('');
   let titleInputEl = $state<HTMLInputElement | null>(null);
 
+  let isEditingDescription = $state(false);
+  let draftDescription = $state('');
+  let descriptionInputEl = $state<HTMLInputElement | null>(null);
+
   let editorScrollEl = $state<HTMLDivElement | null>(null);
   let viewportSlots = $state(10);
   let extraScrollSlots = $state(0);
@@ -42,6 +46,8 @@
     page?.id;
     isEditingTitle = false;
     draftTitleText = parsedTitle.text;
+    isEditingDescription = false;
+    draftDescription = page?.description ?? '';
     extraScrollSlots = 0;
   });
 
@@ -114,6 +120,40 @@
       void workspaceStore.updateTitle(nextTitle);
     }
   }
+
+  function startEditingDescription() {
+    draftDescription = page?.description ?? '';
+    isEditingDescription = true;
+    queueMicrotask(() => {
+      descriptionInputEl?.focus();
+    });
+  }
+
+  async function commitDescriptionEdit() {
+    if (!isEditingDescription || !page) return;
+    isEditingDescription = false;
+
+    const nextDescription = draftDescription.trim();
+    if (nextDescription !== (page.description ?? '')) {
+      await workspaceStore.updateDescription(nextDescription);
+    }
+  }
+
+  function cancelDescriptionEdit() {
+    isEditingDescription = false;
+    draftDescription = page?.description ?? '';
+  }
+
+  function handleDescriptionKeydown(event: KeyboardEvent) {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      void commitDescriptionEdit();
+    } else if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      cancelDescriptionEdit();
+    }
+  }
 </script>
 
 {#if page}
@@ -175,10 +215,38 @@
           </div>
         {/if}
 
-        {#if page.description}
-          <p class="text-[15px] leading-relaxed text-[var(--sn-muted)] ps-[56px]">
-            {page.description}
-          </p>
+        {#if isEditingDescription}
+          <div class="ps-[56px]">
+            <input
+              bind:this={descriptionInputEl}
+              bind:value={draftDescription}
+              type="text"
+              maxlength="500"
+              aria-label="Page description"
+              placeholder="Add a description..."
+              onblur={() => void commitDescriptionEdit()}
+              onkeydown={handleDescriptionKeydown}
+              class="w-full rounded-lg bg-[var(--sn-surface)] px-2 py-1 text-[15px] leading-relaxed text-[var(--sn-ink)] placeholder:text-[var(--sn-muted)]/60 focus:outline-none"
+            />
+          </div>
+        {:else}
+          <button
+            type="button"
+            onclick={startEditingDescription}
+            aria-label={page.description ? `Edit description: ${page.description}` : 'Add a description'}
+            title="Click to edit description"
+            class="ms-[56px] block w-[calc(100%-56px)] rounded-lg px-1.5 py-0.5 -mx-1.5 text-left transition-colors hover:bg-[var(--sn-hover)]/60 cursor-text"
+          >
+            {#if page.description}
+              <p class="text-[15px] leading-relaxed text-[var(--sn-muted)]">
+                {page.description}
+              </p>
+            {:else}
+              <p class="text-[15px] leading-relaxed text-[var(--sn-muted)]/50 italic">
+                Add a description...
+              </p>
+            {/if}
+          </button>
         {/if}
       </header>
 
@@ -211,9 +279,11 @@
               blocks={workspaceStore.blocks}
               {emptySlotCount}
               savingBlock={workspaceStore.savingBlock}
+              deletingBlockId={workspaceStore.deletingBlockId}
               onCreateBlock={(payload) => workspaceStore.createBlock(payload)}
               onUpdateBlock={(blockId, payload) => workspaceStore.updateBlock(blockId, payload)}
               onReorderBlocks={(orderedIds) => workspaceStore.reorderBlocks(orderedIds)}
+              onDeleteBlock={(blockId) => workspaceStore.deleteBlock(blockId)}
             />
           {/if}
         </div>

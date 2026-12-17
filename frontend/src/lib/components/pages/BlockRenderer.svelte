@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Check, ChevronDown, Copy, GripVertical, Image as ImageIcon } from '@lucide/svelte';
+  import { Check, ChevronDown, Copy, GripVertical, Image as ImageIcon, Trash2 } from '@lucide/svelte';
   import type {
     BlockCreationRequest,
     BlockResponse,
@@ -21,18 +21,22 @@
     blocks: BlockResponse[];
     emptySlotCount?: number;
     savingBlock?: boolean;
+    deletingBlockId?: number | null;
     onCreateBlock?: (payload: BlockCreationRequest) => Promise<BlockResponse | null>;
     onUpdateBlock?: (blockId: number, payload: BlockUpdateRequest) => Promise<BlockResponse | null>;
     onReorderBlocks?: (orderedBlockIds: number[]) => Promise<void>;
+    onDeleteBlock?: (blockId: number) => Promise<void>;
   }
 
   let {
     blocks,
     emptySlotCount = 8,
     savingBlock = false,
+    deletingBlockId = null,
     onCreateBlock,
     onUpdateBlock,
     onReorderBlocks,
+    onDeleteBlock,
   }: Props = $props();
 
   let copiedBlockId = $state<number | null>(null);
@@ -450,16 +454,34 @@
         ></div>
       {/if}
 
-      <span
-        aria-hidden="true"
-        title={onReorderBlocks ? 'Drag to reorder' : undefined}
-        class={[
-          'mt-1.5 hidden sm:flex h-5 w-4 shrink-0 items-center justify-center text-[var(--sn-muted)] opacity-0 transition-opacity group-hover:opacity-60',
-          onReorderBlocks && editingBlockId !== block.id ? 'cursor-grab active:cursor-grabbing' : '',
-        ].join(' ')}
-      >
-        <GripVertical class="h-3.5 w-3.5" />
-      </span>
+      <div class="mt-1 hidden sm:flex flex-col items-center gap-0.5 shrink-0 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
+        <span
+          aria-hidden="true"
+          title={onReorderBlocks ? 'Drag to reorder' : undefined}
+          class={[
+            'flex h-5 w-5 items-center justify-center text-[var(--sn-muted)] opacity-70',
+            onReorderBlocks && editingBlockId !== block.id ? 'cursor-grab active:cursor-grabbing' : '',
+          ].join(' ')}
+        >
+          <GripVertical class="h-3.5 w-3.5" />
+        </span>
+
+        {#if onDeleteBlock}
+          <button
+            type="button"
+            onclick={(e) => {
+              e.stopPropagation();
+              void onDeleteBlock(block.id);
+            }}
+            disabled={deletingBlockId === block.id || savingBlock}
+            aria-label="Delete block"
+            title="Delete block"
+            class="sn-btn sn-btn-ghost !min-h-5 !min-w-5 !p-0.5 text-[var(--sn-muted)] hover:!text-[var(--sn-danger)] hover:!bg-[var(--sn-danger-surface)]"
+          >
+            <Trash2 class="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+        {/if}
+      </div>
 
       <div class="min-w-0 flex-1">
         {#if editingBlockId === block.id}

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { ChevronRight, CircleAlert, FolderLock, RefreshCw } from '@lucide/svelte';
+  import { ChevronRight, CircleAlert, FolderLock, Plus, RefreshCw } from '@lucide/svelte';
   import { workspaceStore } from '../../stores/workspace.svelte';
   import SidebarTreeItem from './SidebarTreeItem.svelte';
 
@@ -114,21 +114,43 @@
             {/if}
           </button>
 
-          {#if hoverOpen && privateNotesOpen}
-            <button
-              type="button"
-              onclick={() => void workspaceStore.loadRootPages(true)}
-              aria-disabled={workspaceStore.loadingRootPages}
-              aria-label="Refresh private notes"
-              class="sn-btn sn-btn-ghost !min-h-7 !min-w-7 !p-1 shrink-0"
-            >
-              <RefreshCw
-                class={`h-3.5 w-3.5 ${workspaceStore.loadingRootPages ? 'animate-spin' : ''}`}
-                aria-hidden="true"
-              />
-            </button>
+          {#if hoverOpen}
+            <div class="flex items-center gap-0.5 shrink-0">
+              {#if privateNotesOpen}
+                <button
+                  type="button"
+                  onclick={() => void workspaceStore.loadRootPages(true)}
+                  aria-disabled={workspaceStore.loadingRootPages}
+                  aria-label="Refresh private notes"
+                  title="Refresh"
+                  class="sn-btn sn-btn-ghost !min-h-7 !min-w-7 !p-1 shrink-0"
+                >
+                  <RefreshCw
+                    class={`h-3.5 w-3.5 ${workspaceStore.loadingRootPages ? 'animate-spin' : ''}`}
+                    aria-hidden="true"
+                  />
+                </button>
+              {/if}
+              <button
+                type="button"
+                onclick={() => void workspaceStore.createPage(null)}
+                disabled={workspaceStore.creatingPage}
+                aria-label="New private page"
+                title="New page"
+                class="sn-btn sn-btn-ghost !min-h-7 !min-w-7 !p-1 shrink-0"
+              >
+                <Plus class="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            </div>
           {/if}
         </div>
+
+        {#if hoverOpen && workspaceStore.pageActionError}
+          <div class="mx-2.5 rounded-xl bg-[var(--sn-danger-surface)] px-2.5 py-2 text-xs text-[var(--sn-danger)] flex items-start gap-2">
+            <CircleAlert class="h-3.5 w-3.5 shrink-0 mt-0.5" aria-hidden="true" />
+            <span>{workspaceStore.pageActionError}</span>
+          </div>
+        {/if}
 
         {#if hoverOpen && privateNotesOpen}
           <div id="private-notes-tree" aria-live="polite" class="space-y-1 px-2.5">

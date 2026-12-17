@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { ChevronRight, FileText, LoaderCircle } from '@lucide/svelte';
+  import { ChevronRight, FileText, LoaderCircle, Plus, Trash2 } from '@lucide/svelte';
   import type { PageResponse } from '../../api/pages';
   import { workspaceStore } from '../../stores/workspace.svelte';
   import { parsePageTitle } from '../../utils/pageTitle';
@@ -77,6 +77,44 @@
         {parsedTitle.text || 'Untitled'}
       </span>
     </button>
+
+    {#if isExpandedSidebar}
+      <div
+        class={[
+          'flex items-center gap-0.5 shrink-0 transition-opacity duration-150',
+          isSelected
+            ? 'opacity-100'
+            : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100',
+        ].join(' ')}
+      >
+        <button
+          type="button"
+          onclick={(e) => {
+            e.stopPropagation();
+            void workspaceStore.createPage(page.id);
+          }}
+          disabled={workspaceStore.creatingPage}
+          aria-label={`Add subpage inside ${parsedTitle.text || 'Untitled'}`}
+          title="Add subpage"
+          class="sn-btn sn-btn-ghost !min-h-6 !min-w-6 !p-1"
+        >
+          <Plus class="h-3.5 w-3.5" aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          onclick={(e) => {
+            e.stopPropagation();
+            void workspaceStore.deletePage(page.id);
+          }}
+          disabled={workspaceStore.deletingPageId === page.id}
+          aria-label={`Delete ${parsedTitle.text || 'Untitled'}`}
+          title="Delete page"
+          class="sn-btn sn-btn-ghost !min-h-6 !min-w-6 !p-1 hover:!text-[var(--sn-danger)] hover:!bg-[var(--sn-danger-surface)]"
+        >
+          <Trash2 class="h-3.5 w-3.5" aria-hidden="true" />
+        </button>
+      </div>
+    {/if}
   </div>
 
   {#if isExpandedSidebar && isNodeOpen && state}

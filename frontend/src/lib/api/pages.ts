@@ -57,6 +57,20 @@ async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
   return (await response.json()) as T;
 }
 
+async function requestVoid(url: string, init?: RequestInit): Promise<void> {
+  const response = await fetch(`${API_BASE}${url}`, {
+    ...init,
+    headers: {
+      Accept: 'application/json',
+      ...(init?.headers ?? {}),
+    },
+  });
+
+  if (!response.ok) {
+    await throwResponseError(response);
+  }
+}
+
 /** GET /api/{userId}/pages — loads top-level root pages for the user. */
 export async function fetchRootPages(
   userId: number = DEFAULT_USER_ID,
@@ -87,6 +101,19 @@ export async function fetchPageBlocks(
   return [...blocks].sort((a, b) => a.sortOrder - b.sortOrder);
 }
 
+export interface PageCreationRequest {
+  parentId?: number | null;
+  title: string;
+  description?: string | null;
+  sortOrder?: number | null;
+}
+
+export interface PageUpdateRequest {
+  title?: string | null;
+  description?: string | null;
+  sortOrder?: number | null;
+}
+
 export interface BlockCreationRequest {
   parentId?: number | null;
   type: BlockType;
@@ -102,11 +129,27 @@ export interface BlockUpdateRequest {
 }
 
 /**
+ * POST /api/{userId}/pages — creates a new root or nested page.
+ */
+export async function createPage(
+  payload: PageCreationRequest,
+  userId: number = DEFAULT_USER_ID,
+): Promise<PageResponse> {
+  return requestJson<PageResponse>(`/api/${userId}/pages`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(payload),
+  });
+}
+
+/**
  * PATCH /api/{userId}/pages/{pageId} — updates page metadata (title, description, sortOrder).
  */
-export async function updatePageTitle(
+export async function updatePage(
   pageId: number,
-  title: string,
+  payload: PageUpdateRequest,
   userId: number = DEFAULT_USER_ID,
 ): Promise<PageResponse> {
   return requestJson<PageResponse>(`/api/${userId}/pages/${pageId}`, {
@@ -114,7 +157,30 @@ export async function updatePageTitle(
     headers: {
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify({ title }),
+    body: JSON.stringify(payload),
+  });
+}
+
+/**
+ * PATCH /api/{userId}/pages/{pageId} — updates page title.
+ */
+export async function updatePageTitle(
+  pageId: number,
+  title: string,
+  userId: number = DEFAULT_USER_ID,
+): Promise<PageResponse> {
+  return updatePage(pageId, { title }, userId);
+}
+
+/**
+ * DELETE /api/{userId}/pages/{pageId} — soft-deletes a page and its descendants.
+ */
+export async function deletePage(
+  pageId: number,
+  userId: number = DEFAULT_USER_ID,
+): Promise<void> {
+  return requestVoid(`/api/${userId}/pages/${pageId}`, {
+    method: 'DELETE',
   });
 }
 
@@ -150,5 +216,18 @@ export async function updateBlock(
       'Content-Type': 'application/json',
     },
     body: JSON.stringify(payload),
+  });
+}
+
+/**
+ * DELETE /api/{userId}/pages/{pageId}/blocks/{blockId} — soft-deletes a block and its child blocks.
+ */
+export async function deleteBlock(
+  pageId: number,
+  blockId: number,
+  userId: number = DEFAULT_USER_ID,
+): Promise<void> {
+  return requestVoid(`/api/${userId}/pages/${pageId}/blocks/${blockId}`, {
+    method: 'DELETE',
   });
 }

@@ -1,11 +1,14 @@
 import {
   createBlock as createBlockApi,
+  createPage as createPageApi,
   DEFAULT_USER_ID,
+  deleteBlock as deleteBlockApi,
+  deletePage as deletePageApi,
   fetchChildPages,
   fetchPageBlocks,
   fetchRootPages,
   updateBlock as updateBlockApi,
-  updatePageTitle,
+  updatePage as updatePageApi,
   type BlockCreationRequest,
   type BlockResponse,
   type BlockUpdateRequest,
@@ -40,6 +43,9 @@ class WorkspaceStore {
 
   selectedPage = $state<PageResponse | null>(null);
   breadcrumbs = $state<PageResponse[]>([]);
+  creatingPage = $state(false);
+  deletingPageId = $state<number | null>(null);
+  pageActionError = $state<string | null>(null);
   savingTitle = $state(false);
   saveTitleError = $state<string | null>(null);
 
@@ -47,6 +53,7 @@ class WorkspaceStore {
   loadingBlocks = $state(false);
   blocksError = $state<string | null>(null);
   savingBlock = $state(false);
+  deletingBlockId = $state<number | null>(null);
   blockActionError = $state<string | null>(null);
 
   childPages = $state<PageResponse[]>([]);
@@ -264,12 +271,160 @@ class WorkspaceStore {
     this.savingTitle = true;
     this.saveTitleError = null;
     try {
-      const updated = await updatePageTitle(targetPage.id, newTitle, DEFAULT_USER_ID);
+      const updated = await updatePageApi(targetPage.id, { title: newTitle }, DEFAULT_USER_ID);
       this.applyUpdatedPage(updated);
     } catch (err) {
       this.saveTitleError = err instanceof Error ? err.message : 'Unable to update page title';
     } finally {
       this.savingTitle = false;
+    }
+  }
+
+  async updateDescription(newDescription: string): Promise<void> {
+    if (!this.selectedPage || this.savingTitle) return;
+    const targetPage = this.selectedPage;
+    this.savingTitle = true;
+    this.saveTitleError = null;
+    try {
+      const updated = await updatePageApi(targetPage.id, { description: newDescription }, DEFAULT_USER_ID);
+      this.applyUpdatedPage(updated);
+    } catch (err) {
+      this.saveTitleError = err instanceof Error ? err.message : 'Unable to update page description';
+    } finally {
+      this.savingTitle = false;
+    }
+  }
+
+  private findPageById(pageId: number): PageResponse | null {
+    const rootMatch = this.rootPages.find((p) => p.id === pageId);
+    if (rootMatch) return rootMatch;
+    if (this.selectedPage?.id === pageId) return this.selectedPage;
+    const crumbMatch = this.breadcrumbs.find((p) => p.id === pageId);
+    if (crumbMatch) return crumbMatch;
+    for (const node of Object.values(this.nodeStates)) {
+      const match = node.children.find((p) => p.id === pageId);
+      if (match) return match;
+    }
+    return null;
+  }
+
+  private buildTrailForParent(parentId: number): PageResponse[] {
+    const existingIndex = this.breadcrumbs.findIndex((p) => p.id === parentId);
+    if (existingIndex >= 0) {
+      return this.breadcrumbs.slice(0, existingIndex + 1);
+    }
+    const chain: PageResponse[] = [];
+    let current = this.findPageById(parentId);
+    const seen = new Set<number>();
+    while (current && !seen.has(current.id)) {
+      seen.add(current.id);
+      chain.unshift(current);
+      current = current.parent_id !== null ? this.findPageById(current.parent_id) : null;
+    }
+    return chain;
+  }
+
+  async createPage(parentId: number | null = null): Promise<PageResponse | null> {
+    if (this.creatingPage) return null;
+    this.creatingPage = true;
+    this.pageActionError = null;
+    try {
+      const sortOrder =
+        parentId === null
+          ? this.rootPages.length
+          : (this.nodeStates[parentId]?.children.length ?? 0);
+
+      const created = await createPageApi(
+        { parentId, title: 'Untitled', sortOrder },
+        DEFAULT_USER_ID,
+      );
+
+      if (parentId === null) {
+        this.privateNotesOpen = true;
+        this.rootPages = [...this.rootPages, created].sort((a, b) => a.sortOrder - b.sortOrder);
+        this.rootPagesLoaded = true;
+        this.openPage(created, [created]);
+      } else {
+        const existingNode = this.nodeStates[parentId];
+        const nextChildren = [...(existingNode?.children ?? []), created].sort(
+          (a, b) => a.sortOrder - b.sortOrder,
+        );
+        this.nodeStates = {
+          ...this.nodeStates,
+          [parentId]: {
+            children: nextChildren,
+            loaded: true,
+            loading: false,
+            expanded: true,
+            error: null,
+          },
+        };
+        if (this.selectedPage?.id === parentId) {
+          this.childPages = nextChildren;
+          this.childPagesLoaded = true;
+        }
+        const trail = [...this.buildTrailForParent(parentId), created];
+        this.openPage(created, trail);
+      }
+
+      return created;
+    } catch (err) {
+      this.pageActionError = err instanceof Error ? err.message : 'Unable to create page';
+      return null;
+    } finally {
+      this.creatingPage = false;
+    }
+  }
+
+  private collectDescendantPageIds(rootPageId: number): Set<number> {
+    const ids = new Set<number>([rootPageId]);
+    const queue = [rootPageId];
+    while (queue.length > 0) {
+      const current = queue.shift()!;
+      const node = this.nodeStates[current];
+      if (!node) continue;
+      for (const child of node.children) {
+        if (!ids.has(child.id)) {
+          ids.add(child.id);
+          queue.push(child.id);
+        }
+      }
+    }
+    return ids;
+  }
+
+  async deletePage(pageId: number): Promise<void> {
+    if (this.deletingPageId !== null) return;
+    this.deletingPageId = pageId;
+    this.pageActionError = null;
+    try {
+      await deletePageApi(pageId, DEFAULT_USER_ID);
+      const removedIds = this.collectDescendantPageIds(pageId);
+
+      this.rootPages = this.rootPages.filter((p) => !removedIds.has(p.id));
+      this.childPages = this.childPages.filter((p) => !removedIds.has(p.id));
+
+      const nextNodeStates: Record<number, TreeNodeState> = {};
+      for (const [key, node] of Object.entries(this.nodeStates)) {
+        const numericKey = Number(key);
+        if (removedIds.has(numericKey)) continue;
+        nextNodeStates[numericKey] = {
+          ...node,
+          children: node.children.filter((c) => !removedIds.has(c.id)),
+        };
+      }
+      this.nodeStates = nextNodeStates;
+
+      if (
+        (this.selectedPage && removedIds.has(this.selectedPage.id)) ||
+        this.breadcrumbs.some((b) => removedIds.has(b.id))
+      ) {
+        this.closePage();
+      }
+    } catch (err) {
+      this.pageActionError = err instanceof Error ? err.message : 'Unable to delete page';
+    } finally {
+      this.deletingPageId = null;
     }
   }
 
@@ -350,6 +505,38 @@ class WorkspaceStore {
       this.blockActionError = err instanceof Error ? err.message : 'Unable to reorder blocks';
     } finally {
       this.savingBlock = false;
+    }
+  }
+
+  async deleteBlock(blockId: number): Promise<void> {
+    if (!this.selectedPage || this.deletingBlockId !== null || this.savingBlock) return;
+    const targetPageId = this.selectedPage.id;
+    this.deletingBlockId = blockId;
+    this.blockActionError = null;
+    try {
+      await deleteBlockApi(targetPageId, blockId, DEFAULT_USER_ID);
+      if (this.selectedPage?.id === targetPageId) {
+        const removedIds = new Set<number>([blockId]);
+        let added = true;
+        while (added) {
+          added = false;
+          for (const block of this.blocks) {
+            if (
+              block.parentBlockId !== null &&
+              removedIds.has(block.parentBlockId) &&
+              !removedIds.has(block.id)
+            ) {
+              removedIds.add(block.id);
+              added = true;
+            }
+          }
+        }
+        this.blocks = this.blocks.filter((b) => !removedIds.has(b.id));
+      }
+    } catch (err) {
+      this.blockActionError = err instanceof Error ? err.message : 'Unable to delete block';
+    } finally {
+      this.deletingBlockId = null;
     }
   }
 }
