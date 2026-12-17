@@ -5,6 +5,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import sri.local.smart_notes.exception.UserNotFoundException;
+import sri.local.smart_notes.model.Page;
+import sri.local.smart_notes.model.dto.PageCreationRequest;
 import sri.local.smart_notes.model.dto.PageResponse;
 import sri.local.smart_notes.model.dto.PageTitleUpdateRequest;
 import sri.local.smart_notes.repository.PageRepository;
@@ -38,5 +40,14 @@ public class PageService {
         pageRepo.updatePageTitle(req.title(), pageId);
         return req.title();
     }
-
+    @Transactional
+    public PageResponse createPage(Long userId, PageCreationRequest req){
+        if(userId != 1){
+            throw new UserNotFoundException("The user with " + userId + " Not Found");
+        }
+        var page = req.toEntity();
+        page.setUserId(userId);
+        var saved = pageRepo.save(page);
+        return PageResponse.fromEntity(saved);
+    }
 }
