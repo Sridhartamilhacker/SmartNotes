@@ -229,14 +229,12 @@ class WorkspaceStore {
     this.childPagesOpen = false;
   }
 
-  private applyUpdatedTitle(pageId: number, savedTitle: string): void {
+  private applyUpdatedPage(updated: PageResponse): void {
     const patchPage = (item: PageResponse): PageResponse =>
-      item.id === pageId
-        ? { ...item, title: savedTitle, updatedAt: new Date().toISOString() }
-        : item;
+      item.id === updated.id ? updated : item;
 
-    if (this.selectedPage?.id === pageId) {
-      this.selectedPage = patchPage(this.selectedPage);
+    if (this.selectedPage?.id === updated.id) {
+      this.selectedPage = updated;
     }
     this.breadcrumbs = this.breadcrumbs.map(patchPage);
     this.rootPages = this.rootPages.map(patchPage);
@@ -258,8 +256,8 @@ class WorkspaceStore {
     this.savingTitle = true;
     this.saveTitleError = null;
     try {
-      const savedTitle = await updatePageTitle(targetPage.id, newTitle, DEFAULT_USER_ID);
-      this.applyUpdatedTitle(targetPage.id, savedTitle);
+      const updated = await updatePageTitle(targetPage.id, newTitle, DEFAULT_USER_ID);
+      this.applyUpdatedPage(updated);
     } catch (err) {
       this.saveTitleError = err instanceof Error ? err.message : 'Unable to update page title';
     } finally {

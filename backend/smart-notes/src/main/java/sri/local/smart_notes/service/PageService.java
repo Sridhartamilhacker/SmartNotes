@@ -8,7 +8,7 @@ import sri.local.smart_notes.exception.PageNotFoundException;
 import sri.local.smart_notes.exception.UserNotFoundException;
 import sri.local.smart_notes.model.dto.PageCreationRequest;
 import sri.local.smart_notes.model.dto.PageResponse;
-import sri.local.smart_notes.model.dto.PageTitleUpdateRequest;
+import sri.local.smart_notes.model.dto.PageUpdateRequest;
 import sri.local.smart_notes.repository.PageRepository;
 
 import java.util.List;
@@ -29,10 +29,21 @@ public class PageService {
     }
 
     @Transactional
-    public String updatePageTitle(@NotNull Long pageId, @NotNull Long userId, PageTitleUpdateRequest req){
+    public PageResponse updatePageTitle(@NotNull Long pageId, @NotNull Long userId, PageUpdateRequest req){
         validateUser(userId);
-        pageRepo.updatePageTitle(req.title(), pageId);
-        return req.title();
+        var savedPage = pageRepo.findByIdAndUserIdAndIsDeletedFalse(pageId,userId).orElseThrow(
+                () -> new PageNotFoundException("Page was not found with ID: " + pageId));
+        if(req.title() != null){
+            savedPage.setTitle(req.title().trim());
+        }
+        if(req.sortOrder() != null){
+            savedPage.setSortOrder(req.sortOrder());
+        }
+        if(req.description() != null){
+            savedPage.setDescription(req.description());
+        }
+        pageRepo.save(savedPage);
+        return PageResponse.fromEntity(savedPage);
     }
     @Transactional
     public PageResponse createPage(Long userId, PageCreationRequest req){

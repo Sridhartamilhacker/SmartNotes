@@ -2,6 +2,8 @@
 
 This file preserves persistent context across all chat sessions for the **SmartNotes** project.
 
+> **New Chat Onboarding Rule:** At the start of every new chat session, **always read [`PROJECT_STRUCTURE.md`](./PROJECT_STRUCTURE.md)** to understand the live folder layout, implemented backend endpoints/DTOs, and frontend stores/components before proposing or writing code. Keep `PROJECT_STRUCTURE.md` updated whenever files, endpoints, or modules are added or reorganized.
+
 ---
 
 ## 1. Project Identity & Goal
@@ -38,6 +40,7 @@ This file preserves persistent context across all chat sessions for the **SmartN
 ---
 
 ## 4. Canonical Documents
+- **[PROJECT_STRUCTURE.md](./PROJECT_STRUCTURE.md):** Live codebase map of `backend/` and `frontend/` files, implemented REST endpoints, DTOs, Svelte stores, and components (**read at the start of every session**).
 - **[PRD.md](./PRD.md):** Executive summary, measurable KPIs, Non-Goals, and the **Day 1 – Day 14** user stories with Acceptance Criteria.
 - **[SYSTEM_DESIGN.md](./SYSTEM_DESIGN.md):** 3-tier architecture, Google Sign-In + JWT flow, MariaDB `12.3.4` Flyway schema (`V1`–`V3`), HikariCP configuration, and REST/SSE API contract.
 

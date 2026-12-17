@@ -1,13 +1,12 @@
 package sri.local.smart_notes.repository;
 
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
-import org.springframework.transaction.annotation.Transactional;
-
 import sri.local.smart_notes.model.Page;
 import sri.local.smart_notes.model.dto.PageResponse;
+
 import java.util.List;
+import java.util.Optional;
 
 public interface PageRepository extends JpaRepository<Page, Long> {
     @Query("""
@@ -29,10 +28,7 @@ public interface PageRepository extends JpaRepository<Page, Long> {
 """
     )
     List<PageResponse> findAllByParentId(Long userId, Long parentId);
-    @Modifying(flushAutomatically = true, clearAutomatically = true)
-    @Transactional
-    @Query("UPDATE Page p SET p.title = ?1 WHERE p.id = ?2")
-    void updatePageTitle(String title, Long pageId);
+    Optional<Page> findByIdAndUserIdAndIsDeletedFalse(Long pageId, Long userId);
 
     boolean existsByIdAndUserIdAndIsDeletedFalse(Long id, Long userId);
 }

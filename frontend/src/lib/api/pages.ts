@@ -86,38 +86,18 @@ export async function fetchPageBlocks(
 }
 
 /**
- * PATCH /api/{userId}/pages/{pageId} — updates a page title (including optional leading emoji).
- * Backend returns ResponseEntity<String> with the updated title string.
+ * PATCH /api/{userId}/pages/{pageId} — updates page metadata (title, description, sortOrder).
  */
 export async function updatePageTitle(
   pageId: number,
   title: string,
   userId: number = DEFAULT_USER_ID,
-): Promise<string> {
-  const response = await fetch(`${API_BASE}/api/${userId}/pages/${pageId}`, {
+): Promise<PageResponse> {
+  return requestJson<PageResponse>(`/api/${userId}/pages/${pageId}`, {
     method: 'PATCH',
     headers: {
-      Accept: 'application/json, text/plain',
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({ title }),
   });
-
-  if (!response.ok) {
-    await throwResponseError(response);
-  }
-
-  const raw = await response.text();
-  if (!raw) return title;
-
-  // Handle either plain string ("🚀 Title") or JSON-quoted string ("\"🚀 Title\"")
-  if (raw.startsWith('"') && raw.endsWith('"')) {
-    try {
-      const parsed = JSON.parse(raw);
-      if (typeof parsed === 'string') return parsed;
-    } catch {
-      // Fall through to raw response text
-    }
-  }
-  return raw;
 }

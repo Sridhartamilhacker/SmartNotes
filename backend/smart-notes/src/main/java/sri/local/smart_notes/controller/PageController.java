@@ -6,10 +6,7 @@ import org.springframework.web.bind.annotation.*;
 
 import jakarta.validation.Valid;
 import org.springframework.web.util.UriComponentsBuilder;
-import sri.local.smart_notes.model.dto.BlockResponse;
-import sri.local.smart_notes.model.dto.PageCreationRequest;
-import sri.local.smart_notes.model.dto.PageResponse;
-import sri.local.smart_notes.model.dto.PageTitleUpdateRequest;
+import sri.local.smart_notes.model.dto.*;
 import sri.local.smart_notes.service.BlockService;
 import sri.local.smart_notes.service.PageService;
 
@@ -50,10 +47,10 @@ public class PageController {
     }
 
     @PatchMapping("/{pageId}")
-    public ResponseEntity<String> updatePageTitle(
+    public ResponseEntity<PageResponse> updatePageTitle(
         @PathVariable Long userId, 
         @PathVariable Long pageId, 
-        @Valid @RequestBody PageTitleUpdateRequest req
+        @Valid @RequestBody PageUpdateRequest req
     )
     {
         var res = pageService.updatePageTitle(pageId, userId, req);
