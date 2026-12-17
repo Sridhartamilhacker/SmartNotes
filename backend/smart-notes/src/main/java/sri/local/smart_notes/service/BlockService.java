@@ -13,6 +13,7 @@ import sri.local.smart_notes.model.dto.BlockUpdateRequest;
 import sri.local.smart_notes.repository.BlockRepository;
 import sri.local.smart_notes.repository.PageRepository;
 
+import java.time.Instant;
 import java.util.List;
 
 @Service
@@ -22,17 +23,17 @@ public class BlockService {
     private final BlockRepository blockRepository;
     private final PageRepository pageRepository;
 
-    public List<BlockResponse> findAllBlocksByPage(@NotNull Long pageId){
-        validatePage(pageId);
+    public List<BlockResponse> findAllBlocksByPage(Long pageId, Long userId){
+        validatePage(pageId,userId);
         return blockRepository.findAllByPageId(pageId);
     }
 
     @Transactional
     public BlockResponse createBlock(Long userId,Long pageId, BlockCreationRequest req){
         validateUser(userId);
-        validatePage(pageId);
+        validatePage(pageId,userId);
         if( req.parentId() != null){
-            validateBlock(req.parentId());
+            validateBlock(req.parentId(),pageId);
         }
         var savedBlock = blockRepository.save(req.toEntity(pageId));
         return BlockResponse.fromEntity(savedBlock);
@@ -40,8 +41,8 @@ public class BlockService {
     @Transactional
     public BlockResponse updateBlock(Long userId, Long pageId,Long blockId, BlockUpdateRequest req){
         validateUser(userId);
-        validatePage(pageId);
-        var block = blockRepository.findById(blockId).orElseThrow(() ->
+        validatePage(pageId,userId);
+        var block = blockRepository.findByIdAndPageIdAndIsDeletedFalse(blockId,pageId).orElseThrow(() ->
             new BlockNotFoundException("The Block with Id: " + blockId + " Not found")
         );
         if(req.parentBlockId() != null){
@@ -59,13 +60,24 @@ public class BlockService {
         blockRepository.save(block);
         return BlockResponse.fromEntity(block);
     }
-    private void validatePage(@NotNull Long pageId){
-        if(!pageRepository.existsById(pageId)){
+    @Transactional
+    public int deleteBlocks(Long userId, Long pageId,Long blockId){
+        validateUser(userId);
+        validatePage(pageId,userId);
+        List<Long> childBlockIds = blockRepository.findAllChildBlockId(blockId,pageId);
+        if(childBlockIds.isEmpty()){
+            return 1;
+        }
+        int affectedRow =  blockRepository.softDeleteByBlockIds( pageId, childBlockIds, Instant.now());
+        return childBlockIds.size() == affectedRow ? 1 : -1;
+    }
+    private void validatePage(@NotNull Long pageId, Long userId){
+        if(!pageRepository.existsByIdAndUserIdAndIsDeletedFalse(pageId,userId)){
             throw new PageNotFoundException("The page with page id : " + pageId + " not found");
         }
     }
-    private void validateBlock(@NotNull Long blockId){
-        if(!blockRepository.existsById(blockId)){
+    private void validateBlock(Long blockId, Long pageId){
+        if(!blockRepository.existsByIdAndPageIdAndIsDeletedFalse(blockId,pageId)){
             throw new BlockNotFoundException("The Block with Id: " + blockId + " Not found");
         }
     }

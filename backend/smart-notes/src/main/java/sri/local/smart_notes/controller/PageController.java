@@ -30,8 +30,8 @@ public class PageController {
         return ResponseEntity.ok(pages);
     }
     @GetMapping("/{pageId}")
-    public ResponseEntity<List<BlockResponse>> getAllBlocksByPage(@PathVariable Long pageId){
-        var blocks = blockService.findAllBlocksByPage(pageId);
+    public ResponseEntity<List<BlockResponse>> getAllBlocksByPage(@PathVariable Long userId,@PathVariable Long pageId){
+        var blocks = blockService.findAllBlocksByPage(pageId,userId);
         return ResponseEntity.ok(blocks);
     }
 
@@ -45,7 +45,25 @@ public class PageController {
                 .toUri();
         return ResponseEntity.created(location).body(created);
     }
+    @PatchMapping("/{pageId}")
+    public ResponseEntity<PageResponse> updatePage(
+            @PathVariable Long userId,
+            @PathVariable Long pageId,
+            @Valid @RequestBody PageUpdateRequest req
+    )
+    {
+        var res = pageService.updatePageTitle(pageId, userId, req);
+        return ResponseEntity.ok(res);
+    }
 
+    @DeleteMapping("/{pageId}")
+    public ResponseEntity<Void> softDeletePage(@PathVariable Long userId, @PathVariable Long pageId){
+        int rowsAffected = pageService.softDeletePage(userId,pageId);
+        if(rowsAffected == -1){
+            throw new RuntimeException("Page deletion failed");
+        }
+        return ResponseEntity.noContent().build();
+    }
     @PostMapping("/{pageId}/blocks")
     public ResponseEntity<BlockResponse> createBlock(@PathVariable Long userId,
                                                      @PathVariable Long pageId,
@@ -57,16 +75,7 @@ public class PageController {
                 .toUri();
         return ResponseEntity.created(location).body(savedBlock);
     }
-    @PatchMapping("/{pageId}")
-    public ResponseEntity<PageResponse> updatePage(
-        @PathVariable Long userId, 
-        @PathVariable Long pageId, 
-        @Valid @RequestBody PageUpdateRequest req
-    )
-    {
-        var res = pageService.updatePageTitle(pageId, userId, req);
-        return ResponseEntity.ok(res);
-    }
+
 
     @PatchMapping("/{pageId}/blocks/{blockId}")
     public ResponseEntity<BlockResponse> updateBlock(@PathVariable Long userId,
@@ -75,5 +84,16 @@ public class PageController {
                                                      @Valid @RequestBody BlockUpdateRequest req){
         var savedBlock = blockService.updateBlock(userId,pageId,blockId,req);
         return ResponseEntity.ok(savedBlock);
+    }
+    @DeleteMapping("/{pageId}/blocks/{blockId}")
+    public ResponseEntity<Void> softDeleteBlocks(@PathVariable Long userId,
+                                                 @PathVariable Long pageId,
+                                                 @PathVariable Long blockId){
+
+        int rowsAffected = blockService.deleteBlocks(userId, pageId, blockId);
+        if(rowsAffected == -1){
+            throw new RuntimeException("Block deletion failed");
+        }
+        return ResponseEntity.noContent().build();
     }
 }

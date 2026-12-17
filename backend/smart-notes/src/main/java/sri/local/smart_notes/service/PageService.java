@@ -11,6 +11,7 @@ import sri.local.smart_notes.model.dto.PageResponse;
 import sri.local.smart_notes.model.dto.PageUpdateRequest;
 import sri.local.smart_notes.repository.PageRepository;
 
+import java.time.Instant;
 import java.util.List;
 
 @Service
@@ -56,6 +57,17 @@ public class PageService {
         var saved = pageRepo.save(page);
         return PageResponse.fromEntity(saved);
     }
+    @Transactional
+    public int softDeletePage(Long userId, Long pageId){
+        validateUser(userId);
+        List<Long> childPageIds = pageRepo.findChildPageIds(userId,pageId);
+        if(childPageIds.isEmpty()){
+            return 1;
+        }
+        int rowsAffected =  pageRepo.softDeleteByPageIds(userId, childPageIds, Instant.now());
+        return childPageIds.size() == rowsAffected ? 1 : -1;
+    }
+
     private void validateUser(Long userId){
         if(userId != 1){
             throw new UserNotFoundException("The user with " + userId + " Not Found");

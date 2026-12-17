@@ -29,8 +29,10 @@ async function throwResponseError(response: Response): Promise<never> {
   try {
     const raw = await response.text();
     if (raw) {
-      const body = JSON.parse(raw) as { message?: string; error?: string };
-      if (body.message) message = body.message;
+      const body = JSON.parse(raw) as { detail?: string; message?: string; title?: string; error?: string };
+      if (body.detail) message = body.detail;
+      else if (body.message) message = body.message;
+      else if (body.title) message = body.title;
       else if (body.error) message = body.error;
     }
   } catch {

@@ -20,6 +20,7 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -193,5 +194,48 @@ class PageServiceTest {
                 .hasMessageContaining("404");
 
         verify(pageRepo, never()).save(any());
+    }
+
+    @Test
+    void softDeletePage_returnsOne_whenPageAndChildrenDeleted() {
+        List<Long> pageIds = List.of(10L, 11L, 12L);
+        when(pageRepo.findChildPageIds(1L, 10L)).thenReturn(pageIds);
+        when(pageRepo.softDeleteByPageIds(eq(1L), eq(pageIds), any(Instant.class))).thenReturn(3);
+
+        int result = pageService.softDeletePage(1L, 10L);
+
+        assertThat(result).isEqualTo(1);
+        verify(pageRepo).findChildPageIds(1L, 10L);
+        verify(pageRepo).softDeleteByPageIds(eq(1L), eq(pageIds), any(Instant.class));
+    }
+
+    @Test
+    void softDeletePage_returnsOne_whenNoActivePagesFound() {
+        when(pageRepo.findChildPageIds(1L, 999L)).thenReturn(List.of());
+
+        int result = pageService.softDeletePage(1L, 999L);
+
+        assertThat(result).isEqualTo(1);
+        verify(pageRepo, never()).softDeleteByPageIds(any(), any(), any());
+    }
+
+    @Test
+    void softDeletePage_returnsMinusOne_whenAffectedRowCountMismatches() {
+        List<Long> pageIds = List.of(10L, 11L);
+        when(pageRepo.findChildPageIds(1L, 10L)).thenReturn(pageIds);
+        when(pageRepo.softDeleteByPageIds(eq(1L), eq(pageIds), any(Instant.class))).thenReturn(1);
+
+        int result = pageService.softDeletePage(1L, 10L);
+
+        assertThat(result).isEqualTo(-1);
+    }
+
+    @Test
+    void softDeletePage_throwsUserNotFound_whenUserIsInvalid() {
+        assertThatThrownBy(() -> pageService.softDeletePage(2L, 10L))
+                .isInstanceOf(UserNotFoundException.class);
+
+        verify(pageRepo, never()).findChildPageIds(any(), any());
+        verify(pageRepo, never()).softDeleteByPageIds(any(), any(), any());
     }
 }

@@ -25,6 +25,7 @@ import java.util.List;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -95,7 +96,7 @@ class PageControllerTest {
     @Test
     void getAllBlocksByPage_returnsOkWithBlocks() throws Exception {
         Instant now = Instant.now();
-        when(blockService.findAllBlocksByPage(10L))
+        when(blockService.findAllBlocksByPage(10L, 1L))
                 .thenReturn(List.of(new BlockResponse(1L, null, BlockType.TEXT, "Hello", 0, now, now)));
 
         mockMvc.perform(get("/api/1/pages/10"))
@@ -106,7 +107,7 @@ class PageControllerTest {
 
     @Test
     void getAllBlocksByPage_returnsNotFound_whenPageMissing() throws Exception {
-        when(blockService.findAllBlocksByPage(999L))
+        when(blockService.findAllBlocksByPage(999L, 1L))
                 .thenThrow(new PageNotFoundException("Page not found"));
 
         mockMvc.perform(get("/api/1/pages/999"))
@@ -291,5 +292,59 @@ class PageControllerTest {
                                 """))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.detail").value("Block not found"));
+    }
+
+    @Test
+    void softDeletePage_returnsNoContent_whenDeleted() throws Exception {
+        when(pageService.softDeletePage(1L, 10L)).thenReturn(1);
+
+        mockMvc.perform(delete("/api/1/pages/10"))
+                .andExpect(status().isNoContent());
+    }
+
+    @Test
+    void softDeletePage_returnsInternalServerError_whenDeletionFails() throws Exception {
+        when(pageService.softDeletePage(1L, 10L)).thenReturn(-1);
+
+        mockMvc.perform(delete("/api/1/pages/10"))
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.detail").value("An unexpected error occurred"));
+    }
+
+    @Test
+    void softDeletePage_returnsNotFound_whenUserMissing() throws Exception {
+        when(pageService.softDeletePage(2L, 10L))
+                .thenThrow(new UserNotFoundException("The user with 2 Not Found"));
+
+        mockMvc.perform(delete("/api/2/pages/10"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.detail").value("The user with 2 Not Found"));
+    }
+
+    @Test
+    void softDeleteBlocks_returnsNoContent_whenDeleted() throws Exception {
+        when(blockService.deleteBlocks(1L, 10L, 50L)).thenReturn(1);
+
+        mockMvc.perform(delete("/api/1/pages/10/blocks/50"))
+                .andExpect(status().isNoContent());
+    }
+
+    @Test
+    void softDeleteBlocks_returnsInternalServerError_whenDeletionFails() throws Exception {
+        when(blockService.deleteBlocks(1L, 10L, 50L)).thenReturn(-1);
+
+        mockMvc.perform(delete("/api/1/pages/10/blocks/50"))
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.detail").value("An unexpected error occurred"));
+    }
+
+    @Test
+    void softDeleteBlocks_returnsNotFound_whenPageMissing() throws Exception {
+        when(blockService.deleteBlocks(1L, 999L, 50L))
+                .thenThrow(new PageNotFoundException("The page with page id : 999 not found"));
+
+        mockMvc.perform(delete("/api/1/pages/999/blocks/50"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.detail").value("The page with page id : 999 not found"));
     }
 }
