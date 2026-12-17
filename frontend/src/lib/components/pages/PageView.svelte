@@ -7,6 +7,7 @@
     RefreshCw,
   } from '@lucide/svelte';
   import { workspaceStore } from '../../stores/workspace.svelte';
+  import { CODE_LANGUAGE_OPTIONS } from '../../utils/codeHighlight';
   import { composePageTitle, parsePageTitle } from '../../utils/pageTitle';
   import BlockRenderer from './BlockRenderer.svelte';
   import EmojiPickerPopover from './EmojiPickerPopover.svelte';
@@ -28,18 +29,7 @@
 
   const emptySlotCount = $derived(viewportSlots + extraScrollSlots);
 
-  const CODE_LANGUAGES = [
-    'typescript',
-    'javascript',
-    'java',
-    'python',
-    'sql',
-    'bash',
-    'json',
-    'html',
-    'css',
-    'yaml',
-  ];
+  const CODE_LANGUAGES = CODE_LANGUAGE_OPTIONS.filter((lang) => lang !== 'plain');
 
   // Reset inline drafts and scroll-added slots whenever the active page changes.
   $effect(() => {
@@ -165,12 +155,14 @@
     <div class="mx-auto flex min-h-full max-w-[72ch] flex-col">
       <!-- Page Header: Clickable Emoji Icon + Inline Editable Title -->
       <header class="space-y-2 pb-6">
-        <div class="flex items-center gap-3">
-          <EmojiPickerPopover
-            currentIcon={parsedTitle.icon}
-            disabled={workspaceStore.savingTitle}
-            onSelectIcon={handleSelectEmoji}
-          />
+        <div class="flex items-start gap-3">
+          <div class="pt-1.5">
+            <EmojiPickerPopover
+              currentIcon={parsedTitle.icon}
+              disabled={workspaceStore.savingTitle}
+              onSelectIcon={handleSelectEmoji}
+            />
+          </div>
 
           <div class="min-w-0 flex-1 flex items-center gap-2">
             {#if isEditingTitle}
@@ -183,7 +175,7 @@
                 placeholder="Untitled"
                 onblur={() => void commitTitleEdit()}
                 onkeydown={handleTitleKeydown}
-                class="w-full min-w-0 rounded-lg bg-[var(--sn-surface)] px-2 py-0.5 text-3xl sm:text-4xl font-bold tracking-tight text-[var(--sn-ink)] focus:outline-none"
+                class="w-full min-w-0 rounded-lg bg-[var(--sn-surface)] px-2 py-1 text-3xl sm:text-4xl leading-[1.25] font-bold tracking-tight text-[var(--sn-ink)] focus:outline-none"
               />
             {:else}
               <button
@@ -191,9 +183,9 @@
                 onclick={startEditingTitle}
                 aria-label={`Edit page title: ${parsedTitle.text || 'Untitled'}`}
                 title="Click to rename page"
-                class="group min-w-0 flex-1 rounded-lg px-1.5 py-0.5 -mx-1.5 text-left transition-colors hover:bg-[var(--sn-hover)]/60 cursor-text"
+                class="group min-w-0 flex-1 rounded-lg px-1.5 py-1 -mx-1.5 text-left transition-colors hover:bg-[var(--sn-hover)]/60 cursor-text"
               >
-                <h1 class="truncate text-3xl sm:text-4xl font-bold tracking-tight text-[var(--sn-ink)]">
+                <h1 class="break-words text-3xl sm:text-4xl leading-[1.25] font-bold tracking-tight text-[var(--sn-ink)]">
                   {parsedTitle.text || 'Untitled'}
                 </h1>
               </button>
@@ -281,6 +273,7 @@
               savingBlock={workspaceStore.savingBlock}
               deletingBlockId={workspaceStore.deletingBlockId}
               onCreateBlock={(payload) => workspaceStore.createBlock(payload)}
+              onCreateBlocks={(payloads) => workspaceStore.createBlocks(payloads)}
               onUpdateBlock={(blockId, payload) => workspaceStore.updateBlock(blockId, payload)}
               onReorderBlocks={(orderedIds) => workspaceStore.reorderBlocks(orderedIds)}
               onDeleteBlock={(blockId) => workspaceStore.deleteBlock(blockId)}

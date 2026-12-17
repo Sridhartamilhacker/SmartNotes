@@ -61,7 +61,7 @@
       <div class="flex w-[68px] shrink-0 items-center justify-center">
         <span
           aria-hidden="true"
-          class="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-[#234870] to-[var(--sn-c3)] text-sm font-bold text-[#f9f9f8] shadow-sm"
+          class="flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--sn-accent)] text-sm font-bold text-[var(--sn-accent-ink)] shadow-sm"
         >
           S
         </span>

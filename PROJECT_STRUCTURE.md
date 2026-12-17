@@ -29,29 +29,42 @@
     - `GET /api/{userId}/pages/{pageId}` → `List<BlockResponse>` (blocks belonging to a page)
     - `POST /api/{userId}/pages` → `201 Created` (`Location` header + `PageResponse`)
     - `PATCH /api/{userId}/pages/{pageId}` → `200 OK` (`PageResponse`)
+    - `DELETE /api/{userId}/pages/{pageId}` → `204 No Content` (cascading soft-delete)
+    - `POST /api/{userId}/pages/{pageId}/blocks` → `201 Created` (`Location` header + `BlockResponse`)
+    - `PATCH /api/{userId}/pages/{pageId}/blocks/{blockId}` → `200 OK` (`BlockResponse`)
+    - `DELETE /api/{userId}/pages/{pageId}/blocks/{blockId}` → `204 No Content` (cascading soft-delete)
 - `model/`
-  - `Page.java` — Entity mapped to `pages` (`id`, `userId`, `parentId`, `title`, `description`, `sortOrder`, `isDeleted`, `createdAt`, `updatedAt`).
-  - `Block.java` — Entity mapped to `blocks` (`id`, `pageId`, `parentBlockId`, `type`, `content`, `sortOrder`, `isDeleted`, `createdAt`, `updatedAt`).
-  - `BlockType.java` — Enum: `H1`, `H2`, `H3`, `H4`, `H5`, `IMAGE`, `CODE`, `TEXT`.
+  - `Page.java` — Entity mapped to `pages` (`id`, `userId`, `parentId`, `title`, `description`, `sortOrder`, `isDeleted`, `createdAt`, `updatedAt`, `deletedAt`).
+  - `Block.java` — Entity mapped to `blocks` (`id`, `pageId`, `parentBlockId`, `type`, `content`, `sortOrder`, `isDeleted`, `createdAt`, `updatedAt`, `deletedAt`).
+  - `BlockType.java` — Enum: `TEXT`, `H1`–`H6`, `BULLETED_LIST`, `NUMBERED_LIST`, `TODO`, `QUOTE`, `CODE`, `DIVIDER`, `TABLE`, `IMAGE`, `CALLOUT`.
   - `dto/`
     - `HealthResponse.java`
     - `PageResponse.java` — Record (`id`, `parent_id`, `title`, `sortOrder`, `description`, `createdAt`, `updatedAt`) with `fromEntity(Page)`.
     - `PageCreationRequest.java` — Record (`parentId`, `title`, `description`, `sortOrder`) with `toEntity()`.
     - `PageUpdateRequest.java` — Record (`title`, `description`, `sortOrder`) for partial `PATCH` updates.
-    - `BlockResponse.java`
+    - `BlockResponse.java` — Record (`id`, `parentBlockId`, `type`, `content`, `sortOrder`, `createdAt`, `updatedAt`) with `fromEntity(Block)`.
+    - `BlockCreationRequest.java` — Record (`parentId`, `type`, `content`, `sortOrder`) with `toEntity(pageId)`.
+    - `BlockUpdateRequest.java` — Record (`type`, `content`, `parentBlockId`, `sortOrder`) for partial `PATCH` updates.
 - `repository/`
-  - `PageRepository.java` — JPQL `PageResponse` queries + `findByIdAndUserIdAndIsDeletedFalse` + `existsByIdAndUserIdAndIsDeletedFalse`.
-  - `BlockRepository.java`
+  - `PageRepository.java` — JPQL `PageResponse` queries, `findByIdAndUserIdAndIsDeletedFalse`, `existsByIdAndUserIdAndIsDeletedFalse`, recursive CTE `findChildPageIds`, and `softDeleteByPageIds`.
+  - `BlockRepository.java` — `findAllByPageId`, `findByIdAndPageIdAndIsDeletedFalse`, `existsByIdAndPageIdAndIsDeletedFalse`, recursive CTE `findAllChildBlockId`, and `softDeleteByBlockIds`.
 - `service/`
-  - `PageService.java` — `findAllRootPagesByUser`, `findAllChildPages`, `createPage`, `updatePageTitle` (with `validateUser(userId)`).
-  - `BlockService.java`
+  - `PageService.java` — `findAllRootPagesByUser`, `findAllChildPages`, `createPage`, `updatePageTitle`, `softDeletePage` (with `validateUser(userId)`).
+  - `BlockService.java` — `findAllBlocksByPage`, `createBlock`, `updateBlock`, `deleteBlocks` (scoped by `userId` & `pageId`).
 - `exception/`
+  - `GlobalExceptionHandler.java` — `@RestControllerAdvice` returning RFC 9457 `ProblemDetail` for `404`, `400` validation/type errors, and `500` catch-all.
   - `PageNotFoundException.java`
+  - `BlockNotFoundException.java`
   - `UserNotFoundException.java`
 
 ### Resources (`src/main/resources/`)
 - `application.yaml` — MariaDB + HikariCP + Flyway + Hibernate `ddl-auto: validate` config.
 - `db/migration/V1__InitialSchema.sql` — Creates `pages` and `blocks` tables (`utf8mb4_unicode_ci`).
+- `db/migration/V2__AddingDeleteAtColumn.sql` — Adds `deleted_at` column and live-record indexes to `pages` and `blocks`.
+
+### Tests (`src/test/java/sri/local/smart_notes/`)
+- `controller/HealthControllerTest.java` & `controller/PageControllerTest.java` — `@WebMvcTest` controller & `ProblemDetail` error tests.
+- `service/PageServiceTest.java` & `service/BlockServiceTest.java` — Mockito unit tests for all service methods and failure paths.
 
 ---
 
@@ -65,18 +78,24 @@
 - `frontend/src/App.svelte` — Thin JetBrains Islands layout shell (`<Sidebar />`, `<PageBreadcrumbs />`, `<PageView />`, `Edited` timestamp + Refresh/Close/Theme controls, `Ctrl+\` & `Esc` shortcuts).
 
 ### State, API & Utilities (`frontend/src/lib/`)
-- `stores/workspace.svelte.ts` — `workspaceStore` (Svelte 5 runes): manages `sidebarHoverOpen`, `privateNotesOpen`, `rootPages`, `nodeStates` (lazy-loaded tree), `selectedPage`, `breadcrumbs`, `blocks`, `childPages`, `savingTitle`/`saveTitleError`, and `updateTitle()`.
+- `stores/workspace.svelte.ts` — `workspaceStore` (Svelte 5 runes): manages `sidebarHoverOpen`, `privateNotesOpen`, `rootPages`, `nodeStates` (lazy-loaded tree), `selectedPage`, `breadcrumbs`, `blocks`, `childPages`, `createPage()`, `updateTitle()`, `updateDescription()`, `deletePage()`, `createBlock()`, `createBlocks()`, `updateBlock()`, `reorderBlocks()`, and `deleteBlock()`.
 - `theme.svelte.ts` — `themeStore` managing `light`/`dark` override + `prefers-color-scheme` sync.
 - `api/health.ts` — `checkBackendHealth()`.
-- `api/pages.ts` — `fetchRootPages`, `fetchChildPages`, `fetchPageBlocks`, `updatePageTitle` (`PATCH`).
+- `api/pages.ts` — `fetchRootPages`, `fetchChildPages`, `fetchPageBlocks`, `createPage`, `updatePage`, `updatePageTitle`, `deletePage`, `createBlock`, `updateBlock`, `deleteBlock` (with RFC 9457 `ProblemDetail.detail` error parsing).
 - `utils/pageTitle.ts` — `parsePageTitle()` & `composePageTitle()` (splits/combines leading emoji grapheme stored in `page.title`).
+- `utils/inlineFormat.ts` — `parseInlineSegments()` (`**bold**`, `*italic*`, `~~strike~~`, `` `code` ``, `$formula$`), `applyInlineFormat()`, rich-text DOM/Markdown helpers (`markdownToEditorHtml()`, `editorDomToMarkdown()`, `toggleRichTextFormat()`), `parseCodeBlock()`, and `composeCodeBlock()`.
+- `utils/codeHighlight.ts` — `highlightCode()` zero-dependency syntax tokenizer for `CODE` blocks (`typescript`, `javascript`, `java`, `python`, `sql`, `bash`, `json`, `html`, `css`, `yaml`).
+- `utils/markdownBlocks.ts` — `parseMarkdownToBlocks()` (splits pasted multi-line Markdown / AI responses into `H1`–`H5`, `CODE`, `IMAGE`, and `TEXT` blocks).
+- `utils/slashCommand.ts` — GitBook/Notion `/` slash-command definitions, query detection, filtering, and token stripping.
 
 ### Components (`frontend/src/lib/components/`)
 - `sidebar/`
-  - `Sidebar.svelte` — `68px` folded rail (`S` logo + `Private Notes` icon) expanding to `272px` hover drawer with the recursive page tree.
-  - `SidebarTreeItem.svelte` — Recursive lazy-expanding tree node rendering leading emoji (or `FileText`) + title.
+  - `Sidebar.svelte` — `68px` folded rail (`S` logo + `Private Notes` icon) expanding to `272px` hover drawer with `+` (new root page) & refresh actions and the recursive page tree.
+  - `SidebarTreeItem.svelte` — Recursive lazy-expanding tree node with leading emoji (or `FileText`), title, and hover `+` (add subpage) & trash (delete page) actions.
 - `pages/`
-  - `PageView.svelte` — Single main-editor document view with clickable emoji icon, inline title editing (`Enter`/blur saves, `Escape` cancels), description, blocks, and bottom collapsible `Pages` sub-page list.
+  - `PageView.svelte` — Document editor with clickable emoji icon, inline-editable title & description, dynamic viewport/scroll-filled empty ghost-block slots, and bottom collapsible `Pages` sub-page list.
   - `PageBreadcrumbs.svelte` — Clickable ancestor breadcrumb trail in the editor top bar.
   - `EmojiPickerPopover.svelte` — Native `popover="auto"` wrapping `emoji-picker-element` + local `emoji-picker-element-data` dataset + **Remove** icon action.
-  - `BlockRenderer.svelte` — Renders `H1`–`H5`, `CODE` (with copy button), `IMAGE`, and `TEXT` blocks.
+  - `BlockRenderer.svelte` — Click-to-edit (`Enter` to save), `/` slash-command block creation/conversion, drag-and-drop reordering, gutter `GripVertical` + recycle-bin delete button, `CODE` language tagging, and right-click selection formatting.
+  - `SlashCommandMenu.svelte` — Keyboard-navigable `/` slash command popover for choosing block types.
+  - `SelectionFormatMenu.svelte` — Floating Notion-style right-click toolbar for selected text (`Bold`, `Italic`, `Strikethrough`, `Inline code`, `Formula`).

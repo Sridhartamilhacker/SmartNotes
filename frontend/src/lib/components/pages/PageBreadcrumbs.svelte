@@ -6,11 +6,18 @@
 
 {#if workspaceStore.selectedPage}
   <nav aria-label="Page breadcrumb" class="flex items-center gap-1 min-w-0 overflow-x-auto">
-    {#each workspaceStore.breadcrumbs as crumb, index (crumb.id)}
+    <button
+      type="button"
+      onclick={() => workspaceStore.setSidebarHoverOpen(true)}
+      class="sn-btn sn-btn-ghost !min-h-7 !px-2.5 !text-xs border-0 shrink-0"
+      title="Open Private Notes sidebar"
+    >
+      <span>Private Notes</span>
+    </button>
+
+    {#each workspaceStore.breadcrumbs as crumb (crumb.id)}
       {@const crumbParsed = parsePageTitle(crumb.title)}
-      {#if index > 0}
-        <ChevronRight class="h-3.5 w-3.5 shrink-0 text-[var(--sn-muted)]" aria-hidden="true" />
-      {/if}
+      <ChevronRight class="h-3.5 w-3.5 shrink-0 text-[var(--sn-muted)]" aria-hidden="true" />
       <button
         type="button"
         onclick={() => workspaceStore.navigateBreadcrumb(crumb)}

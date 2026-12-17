@@ -11,59 +11,53 @@
   color-scheme: light dark;
   interpolate-size: allow-keywords;
 
-  /* Palette Defaults: ink_black (#0d1b2a), prussian_blue (#1b263b), dusk_blue (#415a77), dusty_denim (#778da9), alabaster_grey (#e0e1dd) */
-  --sn-c1: #0d1b2a;
-  --sn-c2: #0f295a;
-  --sn-c3: #415a77;
-  --sn-c4: #778da9;
-  --sn-c5: #e0e1dd;
-
-  --sn-canvas-light: #c8d1dc;
-  --sn-canvas-dark: #030609;
+  /* Standard Light & Comfortable Dark Mode Palette */
+  --sn-canvas-light: #e5e5e5;
+  --sn-canvas-dark: #121212;
 
   --sn-bg-light: #ffffff;
-  --sn-bg-dark: #161f30;
+  --sn-bg-dark: #1e1e1e;
 
-  --sn-sidebar-light: #f9f9f8;
-  --sn-sidebar-dark: #1b263b;
+  --sn-sidebar-light: #f7f7f7;
+  --sn-sidebar-dark: #181818;
 
-  --sn-surface-light: #f2f3f1;
-  --sn-surface-dark: #1b263b;
+  --sn-surface-light: #f2f2f2;
+  --sn-surface-dark: #252526;
 
   --sn-elevated-light: #ffffff;
-  --sn-elevated-dark: #161f30;
+  --sn-elevated-dark: #262626;
 
-  --sn-hover-light: #e5e6e3;
-  --sn-hover-dark: #273647;
+  --sn-hover-light: #e8e8e8;
+  --sn-hover-dark: #2d2d2d;
 
-  --sn-border-light: var(--sn-c4);
-  --sn-border-dark: #586f8d;
+  --sn-border-light: #c4c4c4;
+  --sn-border-dark: #3a3a3a;
 
-  --sn-ink-light: var(--sn-c1);
-  --sn-ink-dark: var(--sn-c5);
+  --sn-ink-light: #141414;
+  --sn-ink-dark: #e4e4e7;
 
-  --sn-muted-light: var(--sn-c3);
-  --sn-muted-dark: #acbacb;
+  --sn-muted-light: #595959;
+  --sn-muted-dark: #a1a1aa;
 
-  --sn-accent-light: #234870;
-  --sn-accent-dark: #74a3d4;
+  --sn-accent-light: #141414;
+  --sn-accent-dark: #e4e4e7;
 
-  --sn-accent-hover-light: var(--sn-c2);
-  --sn-accent-hover-dark: #bad1ea;
+  --sn-accent-hover-light: #2b2b2b;
+  --sn-accent-hover-dark: #ffffff;
 
-  --sn-accent-ink-light: #f9f9f8;
-  --sn-accent-ink-dark: #08111a;
+  --sn-accent-ink-light: #ffffff;
+  --sn-accent-ink-dark: #18181b;
 
-  --sn-chip-bg-light: #e3e8ee;
-  --sn-chip-bg-dark: #273647;
+  --sn-chip-bg-light: #ebebeb;
+  --sn-chip-bg-dark: #2c2c2e;
 
-  --sn-chip-hover-light: #d5dee8;
-  --sn-chip-hover-dark: #34485f;
+  --sn-chip-hover-light: #dcdcdc;
+  --sn-chip-hover-dark: #38383b;
 
-  --sn-island-border-light: color-mix(in oklab, var(--sn-border-light) 35%, transparent);
-  --sn-island-border-dark: color-mix(in oklab, var(--sn-border-dark) 42%, transparent);
-  --sn-island-shadow-light: 0 4px 18px rgb(13 27 42 / 0.08), 0 1px 3px rgb(13 27 42 / 0.06);
-  --sn-island-shadow-dark: 0 12px 30px rgb(0 0 0 / 0.55), 0 2px 8px rgb(0 0 0 / 0.4);
+  --sn-island-border-light: rgb(0 0 0 / 0.12);
+  --sn-island-border-dark: rgb(255 255 255 / 0.1);
+  --sn-island-shadow-light: 0 4px 18px rgb(0 0 0 / 0.06), 0 1px 3px rgb(0 0 0 / 0.05);
+  --sn-island-shadow-dark: 0 10px 26px rgb(0 0 0 / 0.45), 0 2px 8px rgb(0 0 0 / 0.3);
 
   --sn-success-light: #15803d;
   --sn-success-dark: #4ade80;
@@ -205,6 +199,7 @@ code,
 pre,
 kbd {
   font-family: var(--font-mono);
+  font-feature-settings: "liga" 1, "calt" 1;
 }
 
 h1,
@@ -407,3 +402,36 @@ emoji-picker.sn-emoji-picker {
   outline: 2px solid var(--sn-accent);
   outline-offset: 2px;
 }
+
+[data-sn-rich-editor]:empty::before {
+  content: attr(data-placeholder);
+  color: var(--sn-muted);
+  pointer-events: none;
+}
+
+/* Code Block Syntax Color Scheme (Light / Dark) */
+:root {
+  --sn-syn-comment: light-dark(#64748b, #8b949e);
+  --sn-syn-string: light-dark(#15803d, #7ee787);
+  --sn-syn-keyword: light-dark(#7c3aed, #d2a8ff);
+  --sn-syn-type: light-dark(#0369a1, #79c0ff);
+  --sn-syn-number: light-dark(#b45309, #ffa657);
+  --sn-syn-function: light-dark(#1d4ed8, #a5d6ff);
+  --sn-syn-annotation: light-dark(#b45309, #f2cc60);
+  --sn-syn-property: light-dark(#0f766e, #56d4dd);
+  --sn-syn-tag: light-dark(#be123c, #ff7b72);
+  --sn-syn-attr: light-dark(#9a3412, #ffa657);
+  --sn-syn-operator: light-dark(#475569, #a3a3a3);
+}
+
+.sn-syn-comment { color: var(--sn-syn-comment); font-style: italic; }
+.sn-syn-string { color: var(--sn-syn-string); }
+.sn-syn-keyword { color: var(--sn-syn-keyword); font-weight: 500; }
+.sn-syn-type { color: var(--sn-syn-type); }
+.sn-syn-number { color: var(--sn-syn-number); }
+.sn-syn-function { color: var(--sn-syn-function); }
+.sn-syn-annotation { color: var(--sn-syn-annotation); }
+.sn-syn-property { color: var(--sn-syn-property); }
+.sn-syn-tag { color: var(--sn-syn-tag); }
+.sn-syn-attr { color: var(--sn-syn-attr); }
+.sn-syn-operator { color: var(--sn-syn-operator); }

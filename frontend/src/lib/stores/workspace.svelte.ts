@@ -194,7 +194,9 @@ class WorkspaceStore {
   }
 
   selectPage(page: PageResponse): void {
-    this.openPage(page, [page]);
+    const trail =
+      page.parent_id !== null ? [...this.buildTrailForParent(page.parent_id), page] : [page];
+    this.openPage(page, trail);
   }
 
   selectChildPage(child: PageResponse): void {
@@ -442,6 +444,32 @@ class WorkspaceStore {
     } catch (err) {
       this.blockActionError = err instanceof Error ? err.message : 'Unable to create block';
       return null;
+    } finally {
+      this.savingBlock = false;
+    }
+  }
+
+  async createBlocks(payloads: BlockCreationRequest[]): Promise<BlockResponse[]> {
+    if (!this.selectedPage || this.savingBlock || payloads.length === 0) return [];
+    const targetPageId = this.selectedPage.id;
+    this.savingBlock = true;
+    this.blockActionError = null;
+    const createdList: BlockResponse[] = [];
+    try {
+      for (const payload of payloads) {
+        const created = await createBlockApi(targetPageId, payload, DEFAULT_USER_ID);
+        createdList.push(created);
+      }
+      if (this.selectedPage?.id === targetPageId && createdList.length > 0) {
+        this.blocks = [...this.blocks, ...createdList].sort((a, b) => a.sortOrder - b.sortOrder);
+      }
+      return createdList;
+    } catch (err) {
+      if (this.selectedPage?.id === targetPageId && createdList.length > 0) {
+        this.blocks = [...this.blocks, ...createdList].sort((a, b) => a.sortOrder - b.sortOrder);
+      }
+      this.blockActionError = err instanceof Error ? err.message : 'Unable to create blocks';
+      return createdList;
     } finally {
       this.savingBlock = false;
     }
