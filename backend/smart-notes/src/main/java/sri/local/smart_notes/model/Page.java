@@ -6,6 +6,8 @@ import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
 import java.time.Instant;
+import java.util.HashSet;
+import java.util.Set;
 
 @Entity
 @Table(name = "pages")
@@ -38,4 +40,11 @@ public class Page {
     private Instant updatedAt;
     @Column(name = "deleted_at")
     private Instant deletedAt;
+
+    @ManyToMany
+    @JoinTable(name = "page_tags",
+            joinColumns = @JoinColumn(name = "page_id") ,
+            inverseJoinColumns = @JoinColumn(name = "tag_id")
+            )
+    private Set<Tag> tags = new HashSet<>();
 }
