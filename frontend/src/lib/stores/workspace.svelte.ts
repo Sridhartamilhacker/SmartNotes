@@ -1,10 +1,14 @@
 import {
+  createBlock as createBlockApi,
   DEFAULT_USER_ID,
   fetchChildPages,
   fetchPageBlocks,
   fetchRootPages,
+  updateBlock as updateBlockApi,
   updatePageTitle,
+  type BlockCreationRequest,
   type BlockResponse,
+  type BlockUpdateRequest,
   type PageResponse,
 } from '../api/pages';
 
@@ -42,6 +46,8 @@ class WorkspaceStore {
   blocks = $state<BlockResponse[]>([]);
   loadingBlocks = $state(false);
   blocksError = $state<string | null>(null);
+  savingBlock = $state(false);
+  blockActionError = $state<string | null>(null);
 
   childPages = $state<PageResponse[]>([]);
   childPagesLoaded = $state(false);
@@ -169,6 +175,7 @@ class WorkspaceStore {
     this.selectedPage = page;
     this.breadcrumbs = trail;
     this.saveTitleError = null;
+    this.blockActionError = null;
     this.blocks = [];
     this.childPages = [];
     this.childPagesLoaded = false;
@@ -223,6 +230,7 @@ class WorkspaceStore {
     this.selectedPage = null;
     this.breadcrumbs = [];
     this.saveTitleError = null;
+    this.blockActionError = null;
     this.blocks = [];
     this.childPages = [];
     this.childPagesLoaded = false;
@@ -262,6 +270,86 @@ class WorkspaceStore {
       this.saveTitleError = err instanceof Error ? err.message : 'Unable to update page title';
     } finally {
       this.savingTitle = false;
+    }
+  }
+
+  async createBlock(payload: BlockCreationRequest): Promise<BlockResponse | null> {
+    if (!this.selectedPage || this.savingBlock) return null;
+    const targetPageId = this.selectedPage.id;
+    this.savingBlock = true;
+    this.blockActionError = null;
+    try {
+      const created = await createBlockApi(targetPageId, payload, DEFAULT_USER_ID);
+      if (this.selectedPage?.id === targetPageId) {
+        this.blocks = [...this.blocks, created].sort((a, b) => a.sortOrder - b.sortOrder);
+      }
+      return created;
+    } catch (err) {
+      this.blockActionError = err instanceof Error ? err.message : 'Unable to create block';
+      return null;
+    } finally {
+      this.savingBlock = false;
+    }
+  }
+
+  async updateBlock(blockId: number, payload: BlockUpdateRequest): Promise<BlockResponse | null> {
+    if (!this.selectedPage || this.savingBlock) return null;
+    const targetPageId = this.selectedPage.id;
+    this.savingBlock = true;
+    this.blockActionError = null;
+    try {
+      const updated = await updateBlockApi(targetPageId, blockId, payload, DEFAULT_USER_ID);
+      if (this.selectedPage?.id === targetPageId) {
+        this.blocks = this.blocks
+          .map((item) => (item.id === updated.id ? updated : item))
+          .sort((a, b) => a.sortOrder - b.sortOrder);
+      }
+      return updated;
+    } catch (err) {
+      this.blockActionError = err instanceof Error ? err.message : 'Unable to update block';
+      return null;
+    } finally {
+      this.savingBlock = false;
+    }
+  }
+
+  async reorderBlocks(orderedBlockIds: number[]): Promise<void> {
+    if (!this.selectedPage || this.savingBlock) return;
+    const targetPageId = this.selectedPage.id;
+    const previousBlocks = this.blocks;
+    const blockById = new Map(previousBlocks.map((b) => [b.id, b]));
+
+    const reordered: BlockResponse[] = [];
+    const changed: BlockResponse[] = [];
+
+    orderedBlockIds.forEach((id, index) => {
+      const existing = blockById.get(id);
+      if (!existing) return;
+      const updated = existing.sortOrder === index ? existing : { ...existing, sortOrder: index };
+      reordered.push(updated);
+      if (existing.sortOrder !== index) {
+        changed.push(updated);
+      }
+    });
+
+    if (changed.length === 0) return;
+
+    this.blocks = reordered;
+    this.savingBlock = true;
+    this.blockActionError = null;
+    try {
+      await Promise.all(
+        changed.map((block) =>
+          updateBlockApi(targetPageId, block.id, { sortOrder: block.sortOrder }, DEFAULT_USER_ID),
+        ),
+      );
+    } catch (err) {
+      if (this.selectedPage?.id === targetPageId) {
+        this.blocks = previousBlocks;
+      }
+      this.blockActionError = err instanceof Error ? err.message : 'Unable to reorder blocks';
+    } finally {
+      this.savingBlock = false;
     }
   }
 }

@@ -18,12 +18,55 @@
   let draftTitleText = $state('');
   let titleInputEl = $state<HTMLInputElement | null>(null);
 
-  // Reset inline draft whenever the active page changes.
+  let editorScrollEl = $state<HTMLDivElement | null>(null);
+  let viewportSlots = $state(10);
+  let extraScrollSlots = $state(0);
+
+  const emptySlotCount = $derived(viewportSlots + extraScrollSlots);
+
+  const CODE_LANGUAGES = [
+    'typescript',
+    'javascript',
+    'java',
+    'python',
+    'sql',
+    'bash',
+    'json',
+    'html',
+    'css',
+    'yaml',
+  ];
+
+  // Reset inline drafts and scroll-added slots whenever the active page changes.
   $effect(() => {
     page?.id;
     isEditingTitle = false;
     draftTitleText = parsedTitle.text;
+    extraScrollSlots = 0;
   });
+
+  // Dynamically size empty ghost blocks to fill the visible editor area.
+  $effect(() => {
+    const el = editorScrollEl;
+    if (!el) return;
+
+    const updateSlots = () => {
+      viewportSlots = Math.max(6, Math.ceil(el.clientHeight / 44));
+    };
+    updateSlots();
+
+    const observer = new ResizeObserver(updateSlots);
+    observer.observe(el);
+    return () => observer.disconnect();
+  });
+
+  function handleEditorScroll() {
+    const el = editorScrollEl;
+    if (!el) return;
+    if (el.scrollTop + el.clientHeight >= el.scrollHeight - 100) {
+      extraScrollSlots += 4;
+    }
+  }
 
   function startEditingTitle() {
     draftTitleText = parsedTitle.text;
@@ -74,7 +117,11 @@
 </script>
 
 {#if page}
-  <div class="flex-1 overflow-y-auto overscroll-contain px-6 py-6 sm:px-12">
+  <div
+    bind:this={editorScrollEl}
+    onscroll={handleEditorScroll}
+    class="flex-1 overflow-y-auto overscroll-contain px-6 py-6 sm:px-12"
+  >
     <div class="mx-auto flex min-h-full max-w-[72ch] flex-col">
       <!-- Page Header: Clickable Emoji Icon + Inline Editable Title -->
       <header class="space-y-2 pb-6">
@@ -159,14 +206,33 @@
                 <span>Retry</span>
               </button>
             </div>
-          {:else if workspaceStore.blocks.length === 0}
-            <p class="py-3 text-sm text-[var(--sn-muted)] italic">
-              No content blocks in this page yet.
-            </p>
           {:else}
-            <BlockRenderer blocks={workspaceStore.blocks} />
+            <BlockRenderer
+              blocks={workspaceStore.blocks}
+              {emptySlotCount}
+              savingBlock={workspaceStore.savingBlock}
+              onCreateBlock={(payload) => workspaceStore.createBlock(payload)}
+              onUpdateBlock={(blockId, payload) => workspaceStore.updateBlock(blockId, payload)}
+              onReorderBlocks={(orderedIds) => workspaceStore.reorderBlocks(orderedIds)}
+            />
           {/if}
         </div>
+
+        {#if workspaceStore.blockActionError}
+          <div
+            role="alert"
+            class="mt-3 flex items-center gap-2 rounded-xl bg-[var(--sn-danger-surface)] px-3 py-2 text-xs font-medium text-[var(--sn-danger)]"
+          >
+            <CircleAlert class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>{workspaceStore.blockActionError}</span>
+          </div>
+        {/if}
+
+        <datalist id="sn-code-languages">
+          {#each CODE_LANGUAGES as lang (lang)}
+            <option value={lang}></option>
+          {/each}
+        </datalist>
       </section>
 
       <!-- 2. Bottom Notion-style Left-Aligned Pages Dropdown -->

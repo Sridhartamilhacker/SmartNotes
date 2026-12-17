@@ -85,6 +85,20 @@ export async function fetchPageBlocks(
   return [...blocks].sort((a, b) => a.sortOrder - b.sortOrder);
 }
 
+export interface BlockCreationRequest {
+  parentId?: number | null;
+  type: BlockType;
+  content: string;
+  sortOrder?: number | null;
+}
+
+export interface BlockUpdateRequest {
+  type?: BlockType | null;
+  content?: string | null;
+  parentBlockId?: number | null;
+  sortOrder?: number | null;
+}
+
 /**
  * PATCH /api/{userId}/pages/{pageId} — updates page metadata (title, description, sortOrder).
  */
@@ -99,5 +113,40 @@ export async function updatePageTitle(
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({ title }),
+  });
+}
+
+/**
+ * POST /api/{userId}/pages/{pageId}/blocks — creates a new block in a page.
+ */
+export async function createBlock(
+  pageId: number,
+  payload: BlockCreationRequest,
+  userId: number = DEFAULT_USER_ID,
+): Promise<BlockResponse> {
+  return requestJson<BlockResponse>(`/api/${userId}/pages/${pageId}/blocks`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(payload),
+  });
+}
+
+/**
+ * PATCH /api/{userId}/pages/{pageId}/blocks/{blockId} — updates an existing block.
+ */
+export async function updateBlock(
+  pageId: number,
+  blockId: number,
+  payload: BlockUpdateRequest,
+  userId: number = DEFAULT_USER_ID,
+): Promise<BlockResponse> {
+  return requestJson<BlockResponse>(`/api/${userId}/pages/${pageId}/blocks/${blockId}`, {
+    method: 'PATCH',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(payload),
   });
 }
