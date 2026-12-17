@@ -7,10 +7,13 @@ import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import sri.local.smart_notes.exception.BlockNotFoundException;
 import sri.local.smart_notes.exception.PageNotFoundException;
 import sri.local.smart_notes.exception.UserNotFoundException;
 import sri.local.smart_notes.model.BlockType;
+import sri.local.smart_notes.model.dto.BlockCreationRequest;
 import sri.local.smart_notes.model.dto.BlockResponse;
+import sri.local.smart_notes.model.dto.BlockUpdateRequest;
 import sri.local.smart_notes.model.dto.PageCreationRequest;
 import sri.local.smart_notes.model.dto.PageResponse;
 import sri.local.smart_notes.model.dto.PageUpdateRequest;
@@ -208,5 +211,87 @@ class PageControllerTest {
                         """)))
                 .isInstanceOf(ServletException.class)
                 .hasCauseInstanceOf(PageNotFoundException.class);
+    }
+
+    @Test
+    void createBlock_returnsCreatedWithLocationAndBody() throws Exception {
+        Instant now = Instant.now();
+        when(blockService.createBlock(eq(1L), eq(10L), any(BlockCreationRequest.class)))
+                .thenReturn(new BlockResponse(50L, null, BlockType.TEXT, "Hello", 0, now, now));
+
+        mockMvc.perform(post("/api/1/pages/10/blocks")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"type":"TEXT","content":"Hello","sortOrder":0}
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(header().string("Location", "http://localhost/api/1/pages/10/blocks/50"))
+                .andExpect(jsonPath("$.id").value(50))
+                .andExpect(jsonPath("$.content").value("Hello"));
+    }
+
+    @Test
+    void createBlock_returnsBadRequest_whenContentIsBlank() throws Exception {
+        mockMvc.perform(post("/api/1/pages/10/blocks")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"type":"TEXT","content":"   "}
+                                """))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void createBlock_returnsBadRequest_whenTypeIsMissing() throws Exception {
+        mockMvc.perform(post("/api/1/pages/10/blocks")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"content":"Hello"}
+                                """))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void createBlock_propagatesBlockNotFoundException_whenParentMissing() {
+        when(blockService.createBlock(eq(1L), eq(10L), any(BlockCreationRequest.class)))
+                .thenThrow(new BlockNotFoundException("Block not found"));
+
+        assertThatThrownBy(() -> mockMvc.perform(post("/api/1/pages/10/blocks")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"parentId":404,"type":"TEXT","content":"Hello"}
+                        """)))
+                .isInstanceOf(ServletException.class)
+                .hasCauseInstanceOf(BlockNotFoundException.class);
+    }
+
+    @Test
+    void updateBlock_returnsOkWithUpdatedBlock() throws Exception {
+        Instant now = Instant.now();
+        when(blockService.updateBlock(eq(1L), eq(10L), eq(50L), any(BlockUpdateRequest.class)))
+                .thenReturn(new BlockResponse(50L, null, BlockType.H1, "Updated", 1, now, now));
+
+        mockMvc.perform(patch("/api/1/pages/10/blocks/50")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"type":"H1","content":"Updated","sortOrder":1}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(50))
+                .andExpect(jsonPath("$.type").value("H1"))
+                .andExpect(jsonPath("$.content").value("Updated"));
+    }
+
+    @Test
+    void updateBlock_propagatesBlockNotFoundException() {
+        when(blockService.updateBlock(eq(1L), eq(10L), eq(404L), any(BlockUpdateRequest.class)))
+                .thenThrow(new BlockNotFoundException("Block not found"));
+
+        assertThatThrownBy(() -> mockMvc.perform(patch("/api/1/pages/10/blocks/404")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"content":"Updated"}
+                        """)))
+                .isInstanceOf(ServletException.class)
+                .hasCauseInstanceOf(BlockNotFoundException.class);
     }
 }

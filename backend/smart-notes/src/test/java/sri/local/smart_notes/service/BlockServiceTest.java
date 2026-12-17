@@ -5,14 +5,20 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import sri.local.smart_notes.exception.BlockNotFoundException;
 import sri.local.smart_notes.exception.PageNotFoundException;
+import sri.local.smart_notes.exception.UserNotFoundException;
+import sri.local.smart_notes.model.Block;
 import sri.local.smart_notes.model.BlockType;
+import sri.local.smart_notes.model.dto.BlockCreationRequest;
 import sri.local.smart_notes.model.dto.BlockResponse;
+import sri.local.smart_notes.model.dto.BlockUpdateRequest;
 import sri.local.smart_notes.repository.BlockRepository;
 import sri.local.smart_notes.repository.PageRepository;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -58,5 +64,151 @@ class BlockServiceTest {
                 .hasMessageContaining("999");
 
         verify(blockRepository, never()).findAllByPageId(any());
+    }
+
+    private static Block sampleBlock(Long id, Long pageId, Long parentBlockId, BlockType type, String content, int sortOrder) {
+        Block block = new Block();
+        block.setId(id);
+        block.setPageId(pageId);
+        block.setParentBlockId(parentBlockId);
+        block.setType(type);
+        block.setContent(content);
+        block.setSortOrder(sortOrder);
+        return block;
+    }
+
+    @Test
+    void createBlock_createsRootBlock_whenParentIdIsNull() {
+        BlockCreationRequest req = new BlockCreationRequest(null, BlockType.TEXT, "Hello", 1);
+        Block saved = sampleBlock(50L, 10L, null, BlockType.TEXT, "Hello", 1);
+        when(pageRepository.existsById(10L)).thenReturn(true);
+        when(blockRepository.save(any(Block.class))).thenReturn(saved);
+
+        BlockResponse actual = blockService.createBlock(1L, 10L, req);
+
+        assertThat(actual.id()).isEqualTo(50L);
+        assertThat(actual.content()).isEqualTo("Hello");
+        assertThat(actual.type()).isEqualTo(BlockType.TEXT);
+        verify(blockRepository, never()).existsById(any());
+        verify(blockRepository).save(any(Block.class));
+    }
+
+    @Test
+    void createBlock_createsNestedBlock_whenParentExists() {
+        BlockCreationRequest req = new BlockCreationRequest(5L, BlockType.CODE, "System.out.println();", 2);
+        Block saved = sampleBlock(51L, 10L, 5L, BlockType.CODE, "System.out.println();", 2);
+        when(pageRepository.existsById(10L)).thenReturn(true);
+        when(blockRepository.existsById(5L)).thenReturn(true);
+        when(blockRepository.save(any(Block.class))).thenReturn(saved);
+
+        BlockResponse actual = blockService.createBlock(1L, 10L, req);
+
+        assertThat(actual.id()).isEqualTo(51L);
+        assertThat(actual.parentBlockId()).isEqualTo(5L);
+        verify(blockRepository).existsById(5L);
+        verify(blockRepository).save(any(Block.class));
+    }
+
+    @Test
+    void createBlock_throwsUserNotFound_whenUserIsInvalid() {
+        BlockCreationRequest req = new BlockCreationRequest(null, BlockType.TEXT, "Hello", 0);
+
+        assertThatThrownBy(() -> blockService.createBlock(2L, 10L, req))
+                .isInstanceOf(UserNotFoundException.class);
+
+        verify(pageRepository, never()).existsById(any());
+        verify(blockRepository, never()).save(any());
+    }
+
+    @Test
+    void createBlock_throwsPageNotFound_whenPageDoesNotExist() {
+        BlockCreationRequest req = new BlockCreationRequest(null, BlockType.TEXT, "Hello", 0);
+        when(pageRepository.existsById(999L)).thenReturn(false);
+
+        assertThatThrownBy(() -> blockService.createBlock(1L, 999L, req))
+                .isInstanceOf(PageNotFoundException.class);
+
+        verify(blockRepository, never()).save(any());
+    }
+
+    @Test
+    void createBlock_throwsBlockNotFound_whenParentBlockDoesNotExist() {
+        BlockCreationRequest req = new BlockCreationRequest(404L, BlockType.TEXT, "Hello", 0);
+        when(pageRepository.existsById(10L)).thenReturn(true);
+        when(blockRepository.existsById(404L)).thenReturn(false);
+
+        assertThatThrownBy(() -> blockService.createBlock(1L, 10L, req))
+                .isInstanceOf(BlockNotFoundException.class)
+                .hasMessageContaining("404");
+
+        verify(blockRepository, never()).save(any());
+    }
+
+    @Test
+    void updateBlock_updatesAllProvidedFields_whenBlockExists() {
+        Block existing = sampleBlock(50L, 10L, null, BlockType.TEXT, "Old", 0);
+        when(pageRepository.existsById(10L)).thenReturn(true);
+        when(blockRepository.findById(50L)).thenReturn(Optional.of(existing));
+
+        BlockUpdateRequest req = new BlockUpdateRequest(BlockType.H1, "Updated", 5L, 3);
+        BlockResponse actual = blockService.updateBlock(1L, 10L, 50L, req);
+
+        assertThat(actual.type()).isEqualTo(BlockType.H1);
+        assertThat(actual.content()).isEqualTo("Updated");
+        assertThat(actual.parentBlockId()).isEqualTo(5L);
+        assertThat(actual.sortOrder()).isEqualTo(3);
+        verify(blockRepository).save(existing);
+    }
+
+    @Test
+    void updateBlock_updatesOnlyNonNullFields_whenPartialRequest() {
+        Block existing = sampleBlock(50L, 10L, 2L, BlockType.H2, "Keep me", 4);
+        when(pageRepository.existsById(10L)).thenReturn(true);
+        when(blockRepository.findById(50L)).thenReturn(Optional.of(existing));
+
+        BlockUpdateRequest req = new BlockUpdateRequest(null, "New content", null, null);
+        BlockResponse actual = blockService.updateBlock(1L, 10L, 50L, req);
+
+        assertThat(actual.type()).isEqualTo(BlockType.H2);
+        assertThat(actual.content()).isEqualTo("New content");
+        assertThat(actual.parentBlockId()).isEqualTo(2L);
+        assertThat(actual.sortOrder()).isEqualTo(4);
+        verify(blockRepository).save(existing);
+    }
+
+    @Test
+    void updateBlock_throwsUserNotFound_whenUserIsInvalid() {
+        BlockUpdateRequest req = new BlockUpdateRequest(null, "Updated", null, null);
+
+        assertThatThrownBy(() -> blockService.updateBlock(2L, 10L, 50L, req))
+                .isInstanceOf(UserNotFoundException.class);
+
+        verify(blockRepository, never()).findById(any());
+        verify(blockRepository, never()).save(any());
+    }
+
+    @Test
+    void updateBlock_throwsPageNotFound_whenPageDoesNotExist() {
+        BlockUpdateRequest req = new BlockUpdateRequest(null, "Updated", null, null);
+        when(pageRepository.existsById(999L)).thenReturn(false);
+
+        assertThatThrownBy(() -> blockService.updateBlock(1L, 999L, 50L, req))
+                .isInstanceOf(PageNotFoundException.class);
+
+        verify(blockRepository, never()).findById(any());
+        verify(blockRepository, never()).save(any());
+    }
+
+    @Test
+    void updateBlock_throwsBlockNotFound_whenBlockDoesNotExist() {
+        BlockUpdateRequest req = new BlockUpdateRequest(null, "Updated", null, null);
+        when(pageRepository.existsById(10L)).thenReturn(true);
+        when(blockRepository.findById(404L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> blockService.updateBlock(1L, 10L, 404L, req))
+                .isInstanceOf(BlockNotFoundException.class)
+                .hasMessageContaining("404");
+
+        verify(blockRepository, never()).save(any());
     }
 }

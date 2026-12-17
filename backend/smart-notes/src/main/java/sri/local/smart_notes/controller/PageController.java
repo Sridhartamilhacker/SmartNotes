@@ -46,8 +46,19 @@ public class PageController {
         return ResponseEntity.created(location).body(created);
     }
 
+    @PostMapping("/{pageId}/blocks")
+    public ResponseEntity<BlockResponse> createBlock(@PathVariable Long userId,
+                                                     @PathVariable Long pageId,
+                                                     @Valid @RequestBody BlockCreationRequest req,
+                                                     UriComponentsBuilder uriBuilder){
+        var savedBlock = blockService.createBlock(userId,pageId,req);
+        URI location = uriBuilder.path("/api/{userId}/pages/{pageId}/blocks/{blockId}")
+                .buildAndExpand(userId,pageId,savedBlock.id())
+                .toUri();
+        return ResponseEntity.created(location).body(savedBlock);
+    }
     @PatchMapping("/{pageId}")
-    public ResponseEntity<PageResponse> updatePageTitle(
+    public ResponseEntity<PageResponse> updatePage(
         @PathVariable Long userId, 
         @PathVariable Long pageId, 
         @Valid @RequestBody PageUpdateRequest req
@@ -55,5 +66,14 @@ public class PageController {
     {
         var res = pageService.updatePageTitle(pageId, userId, req);
         return ResponseEntity.ok(res);
+    }
+
+    @PatchMapping("/{pageId}/blocks/{blockId}")
+    public ResponseEntity<BlockResponse> updateBlock(@PathVariable Long userId,
+                                                     @PathVariable Long pageId,
+                                                     @PathVariable Long blockId,
+                                                     @Valid @RequestBody BlockUpdateRequest req){
+        var savedBlock = blockService.updateBlock(userId,pageId,blockId,req);
+        return ResponseEntity.ok(savedBlock);
     }
 }
