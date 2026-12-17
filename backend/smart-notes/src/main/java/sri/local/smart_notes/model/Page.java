@@ -27,7 +27,7 @@ public class Page {
     @Column(name = "description", columnDefinition = "TEXT")
     private String description;
     @Column(name = "sort_order", nullable = false)
-    private int sortOrder = 1000;
+    private Integer sortOrder = 1000;
     @Column(name = "is_deleted", nullable = false)
     private boolean isDeleted;
     @Column(name = "created_at", nullable = false, updatable = false)

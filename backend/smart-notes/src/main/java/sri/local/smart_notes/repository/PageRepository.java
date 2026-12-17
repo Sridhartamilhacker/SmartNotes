@@ -33,5 +33,7 @@ public interface PageRepository extends JpaRepository<Page, Long> {
     @Transactional
     @Query("UPDATE Page p SET p.title = ?1 WHERE p.id = ?2")
     void updatePageTitle(String title, Long pageId);
+
+    boolean existsByIdAndUserIdAndIsDeletedFalse(Long id, Long userId);
 }
 

@@ -2,7 +2,6 @@ package sri.local.smart_notes.model.dto;
 
 import jakarta.annotation.Nullable;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import sri.local.smart_notes.model.Page;
 
@@ -15,15 +14,17 @@ public record PageCreationRequest (
         String title,
         @Nullable
         String description,
-        int sortOrder
+        Integer sortOrder
 
 ){
     public Page toEntity(){
         var page = new Page();
         page.setParentId(parentId);
-        page.setTitle(title);
+        page.setTitle(title.trim());
         page.setDescription(description);
-        page.setSortOrder(sortOrder);
+        if(sortOrder != null){
+            page.setSortOrder(sortOrder);
+        }
         return page;
     }
 }
