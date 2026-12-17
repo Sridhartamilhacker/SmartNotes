@@ -14,4 +14,8 @@ public interface TagRepository extends JpaRepository<Tag, Long> {
         ORDER BY t.name
     """)
     List<Tag> findByUserIdAndPageIdOrderByName(Long userId, Long pageId);
+    List<Tag> findAllByUserIdAndOrderByName(Long userId);
+
+    boolean existsByIdAndUserId(Long id, Long userId);
+    void deleteByIdAndUserId(Long id, Long userId);
 }

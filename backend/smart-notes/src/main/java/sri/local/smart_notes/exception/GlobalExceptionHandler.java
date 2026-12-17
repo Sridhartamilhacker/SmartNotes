@@ -17,7 +17,8 @@ public class GlobalExceptionHandler {
     @ExceptionHandler({
             UserNotFoundException.class,
             PageNotFoundException.class,
-            BlockNotFoundException.class
+            BlockNotFoundException.class,
+            TagNotFoundException.class
     })
     public ProblemDetail handleNotFound(RuntimeException ex) {
         return buildProblem(HttpStatus.NOT_FOUND, "Resource Not Found", ex.getMessage());
