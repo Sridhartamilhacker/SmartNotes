@@ -11,18 +11,11 @@
   import { composePageTitle, parsePageTitle } from '../../utils/pageTitle';
   import BlockRenderer from './BlockRenderer.svelte';
   import EmojiPickerPopover from './EmojiPickerPopover.svelte';
+  import InlineTextField from './InlineTextField.svelte';
   import PageTags from './PageTags.svelte';
 
   const page = $derived(workspaceStore.selectedPage);
   const parsedTitle = $derived(page ? parsePageTitle(page.title) : { icon: null, text: '' });
-
-  let isEditingTitle = $state(false);
-  let draftTitleText = $state('');
-  let titleInputEl = $state<HTMLInputElement | null>(null);
-
-  let isEditingDescription = $state(false);
-  let draftDescription = $state('');
-  let descriptionInputEl = $state<HTMLInputElement | null>(null);
 
   let editorScrollEl = $state<HTMLDivElement | null>(null);
   let viewportSlots = $state(10);
@@ -32,13 +25,9 @@
 
   const CODE_LANGUAGES = CODE_LANGUAGE_OPTIONS.filter((lang) => lang !== 'plain');
 
-  // Reset inline drafts and scroll-added slots whenever the active page changes.
+  // Reset scroll-added slots whenever the active page changes.
   $effect(() => {
     page?.id;
-    isEditingTitle = false;
-    draftTitleText = parsedTitle.text;
-    isEditingDescription = false;
-    draftDescription = page?.description ?? '';
     extraScrollSlots = 0;
   });
 
@@ -65,42 +54,15 @@
     }
   }
 
-  function startEditingTitle() {
-    draftTitleText = parsedTitle.text;
-    isEditingTitle = true;
-    queueMicrotask(() => {
-      titleInputEl?.focus();
-      titleInputEl?.select();
-    });
-  }
-
-  async function commitTitleEdit() {
-    if (!isEditingTitle || !page) return;
-    isEditingTitle = false;
-
-    const typedParsed = parsePageTitle(draftTitleText);
+  async function commitTitleText(nextDraft: string) {
+    if (!page) return;
+    const typedParsed = parsePageTitle(nextDraft);
     const nextTitle = typedParsed.icon
       ? composePageTitle(typedParsed.icon, typedParsed.text)
-      : composePageTitle(parsedTitle.icon, draftTitleText);
+      : composePageTitle(parsedTitle.icon, nextDraft);
 
     if (nextTitle !== page.title) {
       await workspaceStore.updateTitle(nextTitle);
-    }
-  }
-
-  function cancelTitleEdit() {
-    isEditingTitle = false;
-    draftTitleText = parsedTitle.text;
-  }
-
-  function handleTitleKeydown(event: KeyboardEvent) {
-    if (event.key === 'Enter') {
-      event.preventDefault();
-      void commitTitleEdit();
-    } else if (event.key === 'Escape') {
-      event.preventDefault();
-      event.stopPropagation();
-      cancelTitleEdit();
     }
   }
 
@@ -112,37 +74,11 @@
     }
   }
 
-  function startEditingDescription() {
-    draftDescription = page?.description ?? '';
-    isEditingDescription = true;
-    queueMicrotask(() => {
-      descriptionInputEl?.focus();
-    });
-  }
-
-  async function commitDescriptionEdit() {
-    if (!isEditingDescription || !page) return;
-    isEditingDescription = false;
-
-    const nextDescription = draftDescription.trim();
+  async function commitDescriptionText(nextDraft: string) {
+    if (!page) return;
+    const nextDescription = nextDraft.trim();
     if (nextDescription !== (page.description ?? '')) {
       await workspaceStore.updateDescription(nextDescription);
-    }
-  }
-
-  function cancelDescriptionEdit() {
-    isEditingDescription = false;
-    draftDescription = page?.description ?? '';
-  }
-
-  function handleDescriptionKeydown(event: KeyboardEvent) {
-    if (event.key === 'Enter') {
-      event.preventDefault();
-      void commitDescriptionEdit();
-    } else if (event.key === 'Escape') {
-      event.preventDefault();
-      event.stopPropagation();
-      cancelDescriptionEdit();
     }
   }
 </script>
@@ -166,31 +102,22 @@
           </div>
 
           <div class="min-w-0 flex-1 flex items-center gap-2">
-            {#if isEditingTitle}
-              <input
-                bind:this={titleInputEl}
-                bind:value={draftTitleText}
-                type="text"
-                maxlength="240"
-                aria-label="Page title"
-                placeholder="Untitled"
-                onblur={() => void commitTitleEdit()}
-                onkeydown={handleTitleKeydown}
-                class="w-full min-w-0 rounded-lg bg-[var(--sn-surface)] px-2 py-1 text-3xl sm:text-4xl leading-[1.25] font-bold tracking-tight text-[var(--sn-ink)] focus:outline-none"
-              />
-            {:else}
-              <button
-                type="button"
-                onclick={startEditingTitle}
-                aria-label={`Edit page title: ${parsedTitle.text || 'Untitled'}`}
-                title="Click to rename page"
-                class="group min-w-0 flex-1 rounded-lg px-1.5 py-1 -mx-1.5 text-left transition-colors hover:bg-[var(--sn-hover)]/60 cursor-text"
-              >
-                <h1 class="break-words text-3xl sm:text-4xl leading-[1.25] font-bold tracking-tight text-[var(--sn-ink)]">
-                  {parsedTitle.text || 'Untitled'}
-                </h1>
-              </button>
-            {/if}
+            <InlineTextField
+              value={parsedTitle.text}
+              placeholder="Untitled"
+              ariaLabel="Page title"
+              editLabel={`Edit page title: ${parsedTitle.text || 'Untitled'}`}
+              editTitle="Click to rename page"
+              maxlength={240}
+              selectOnFocus={true}
+              asHeading={true}
+              resetKey={page.id}
+              wrapperClass="min-w-0 flex-1"
+              buttonClass="group min-w-0 flex-1 rounded-lg px-1.5 py-1 -mx-1.5 text-left transition-colors hover:bg-[var(--sn-hover)]/60 cursor-text"
+              displayClass="break-words text-3xl sm:text-4xl leading-[1.25] font-bold tracking-tight text-[var(--sn-ink)]"
+              inputClass="w-full min-w-0 rounded-lg bg-[var(--sn-surface)] px-2 py-1 text-3xl sm:text-4xl leading-[1.25] font-bold tracking-tight text-[var(--sn-ink)] focus:outline-none"
+              onCommit={commitTitleText}
+            />
 
             {#if workspaceStore.savingTitle}
               <LoaderCircle class="h-4 w-4 shrink-0 animate-spin text-[var(--sn-muted)]" aria-label="Saving title" />
@@ -208,39 +135,22 @@
           </div>
         {/if}
 
-        {#if isEditingDescription}
-          <div class="ps-[56px]">
-            <input
-              bind:this={descriptionInputEl}
-              bind:value={draftDescription}
-              type="text"
-              maxlength="500"
-              aria-label="Page description"
-              placeholder="Add a description..."
-              onblur={() => void commitDescriptionEdit()}
-              onkeydown={handleDescriptionKeydown}
-              class="w-full rounded-lg bg-[var(--sn-surface)] px-2 py-1 text-[15px] leading-relaxed text-[var(--sn-ink)] placeholder:text-[var(--sn-muted)]/60 focus:outline-none"
-            />
-          </div>
-        {:else}
-          <button
-            type="button"
-            onclick={startEditingDescription}
-            aria-label={page.description ? `Edit description: ${page.description}` : 'Add a description'}
-            title="Click to edit description"
-            class="ms-[56px] block w-[calc(100%-56px)] rounded-lg px-1.5 py-0.5 -mx-1.5 text-left transition-colors hover:bg-[var(--sn-hover)]/60 cursor-text"
-          >
-            {#if page.description}
-              <p class="text-[15px] leading-relaxed text-[var(--sn-muted)]">
-                {page.description}
-              </p>
-            {:else}
-              <p class="text-[15px] leading-relaxed text-[var(--sn-muted)]/50 italic">
-                Add a description...
-              </p>
-            {/if}
-          </button>
-        {/if}
+        <InlineTextField
+          value={page.description ?? ''}
+          placeholder="Add a description..."
+          ariaLabel="Page description"
+          editLabel={page.description ? `Edit description: ${page.description}` : 'Add a description'}
+          editTitle="Click to edit description"
+          maxlength={500}
+          resetKey={page.id}
+          wrapperClass="ps-[56px]"
+          buttonClass="ms-[56px] block w-[calc(100%-56px)] rounded-lg px-1.5 py-0.5 -mx-1.5 text-left transition-colors hover:bg-[var(--sn-hover)]/60 cursor-text"
+          displayClass={page.description
+            ? 'text-[15px] leading-relaxed text-[var(--sn-muted)]'
+            : 'text-[15px] leading-relaxed text-[var(--sn-muted)]/50 italic'}
+          inputClass="w-full rounded-lg bg-[var(--sn-surface)] px-2 py-1 text-[15px] leading-relaxed text-[var(--sn-ink)] placeholder:text-[var(--sn-muted)]/60 focus:outline-none"
+          onCommit={commitDescriptionText}
+        />
 
         <PageTags />
       </header>

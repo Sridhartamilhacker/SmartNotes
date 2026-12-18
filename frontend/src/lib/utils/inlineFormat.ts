@@ -529,3 +529,42 @@ export function composeCodeBlock(language: string | null, code: string): string 
   }
   return `\`\`\`${cleanLang}\n${code}\n\`\`\``;
 }
+
+/** Places the browser caret at the end of a contenteditable element. */
+export function placeCaretAtEnd(el: HTMLElement): void {
+  const range = document.createRange();
+  range.selectNodeContents(el);
+  range.collapse(false);
+  restoreSelectionRange(range);
+}
+
+/** Replaces the active browser selection with the provided Range. */
+export function restoreSelectionRange(range: Range | null): void {
+  if (!range) return;
+  const sel = window.getSelection();
+  sel?.removeAllRanges();
+  sel?.addRange(range);
+}
+
+/** Inserts plain text at the current browser selection and collapses the caret after it. */
+export function insertPlainTextAtSelection(text: string): void {
+  const sel = window.getSelection();
+  if (!sel || sel.rangeCount === 0) return;
+  const range = sel.getRangeAt(0);
+  range.deleteContents();
+  const textNode = document.createTextNode(text);
+  range.insertNode(textNode);
+  range.setStartAfter(textNode);
+  range.collapse(true);
+  sel.removeAllRanges();
+  sel.addRange(range);
+}
+
+/** Deletes a character-offset slice inside a contenteditable element and collapses the caret there. */
+export function deleteTextRangeInEditor(el: HTMLElement, start: number, end: number): void {
+  const range = setSelectionByTextOffsets(el, start, end);
+  if (!range) return;
+  range.deleteContents();
+  range.collapse(true);
+  restoreSelectionRange(range);
+}

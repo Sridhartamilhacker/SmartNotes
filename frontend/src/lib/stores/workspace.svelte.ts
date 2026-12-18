@@ -1,24 +1,12 @@
 import {
-  createBlock as createBlockApi,
-  createPage as createPageApi,
-  createTag as createTagApi,
   DEFAULT_USER_ID,
-  deleteBlock as deleteBlockApi,
-  deletePage as deletePageApi,
-  deleteUserTag as deleteUserTagApi,
-  detachTagFromPage as detachTagFromPageApi,
-  fetchChildPages,
-  fetchPageBlocks,
-  fetchPageTags,
-  fetchRootPages,
-  fetchUserTags,
-  updateBlock as updateBlockApi,
-  updatePage as updatePageApi,
+  httpWorkspaceGateway,
   type BlockCreationRequest,
   type BlockResponse,
   type BlockUpdateRequest,
   type PageResponse,
   type TagResponse,
+  type WorkspaceGateway,
 } from '../api/pages';
 
 export interface TreeNodeState {
@@ -38,6 +26,12 @@ function isAbortError(err: unknown): boolean {
  * active page selection, breadcrumbs, blocks, and page title updates.
  */
 class WorkspaceStore {
+  private readonly gateway: WorkspaceGateway;
+
+  constructor(gateway: WorkspaceGateway = httpWorkspaceGateway) {
+    this.gateway = gateway;
+  }
+
   sidebarHoverOpen = $state(false);
 
   privateNotesOpen = $state(true);
@@ -110,7 +104,7 @@ class WorkspaceStore {
     this.loadingRootPages = true;
     this.rootPagesError = null;
     try {
-      this.rootPages = await fetchRootPages(DEFAULT_USER_ID);
+      this.rootPages = await this.gateway.fetchRootPages(DEFAULT_USER_ID);
       this.rootPagesLoaded = true;
     } catch (err) {
       this.rootPagesError = err instanceof Error ? err.message : 'Unable to load root pages';
@@ -137,7 +131,7 @@ class WorkspaceStore {
 
     this.nodeStates[pageId] = { ...this.nodeStates[pageId], loading: true, error: null };
     try {
-      const children = await fetchChildPages(pageId, DEFAULT_USER_ID);
+      const children = await this.gateway.fetchChildPages(pageId, DEFAULT_USER_ID);
       this.nodeStates[pageId] = {
         ...this.nodeStates[pageId],
         children,
@@ -161,7 +155,7 @@ class WorkspaceStore {
     this.loadingBlocks = true;
     this.blocksError = null;
     try {
-      this.blocks = await fetchPageBlocks(pageId, DEFAULT_USER_ID, controller.signal);
+      this.blocks = await this.gateway.fetchPageBlocks(pageId, DEFAULT_USER_ID, controller.signal);
     } catch (err) {
       if (isAbortError(err)) return;
       this.blocksError = err instanceof Error ? err.message : 'Unable to load page contents';
@@ -180,7 +174,7 @@ class WorkspaceStore {
     this.loadingPageTags = true;
     this.pageTagsError = null;
     try {
-      this.pageTags = await fetchPageTags(pageId, DEFAULT_USER_ID, controller.signal);
+      this.pageTags = await this.gateway.fetchPageTags(pageId, DEFAULT_USER_ID, controller.signal);
     } catch (err) {
       if (isAbortError(err)) return;
       this.pageTagsError = err instanceof Error ? err.message : 'Unable to load page tags';
@@ -197,7 +191,7 @@ class WorkspaceStore {
 
     this.loadingUserTags = true;
     try {
-      this.userTags = await fetchUserTags(DEFAULT_USER_ID);
+      this.userTags = await this.gateway.fetchUserTags(DEFAULT_USER_ID);
       this.userTagsLoaded = true;
     } catch (err) {
       this.tagActionError = err instanceof Error ? err.message : 'Unable to load tags';
@@ -214,7 +208,7 @@ class WorkspaceStore {
     this.savingTag = true;
     this.tagActionError = null;
     try {
-      const updated = await updatePageApi(targetPageId, { tagIds: [tag.id] }, DEFAULT_USER_ID);
+      const updated = await this.gateway.updatePage(targetPageId, { tagIds: [tag.id] }, DEFAULT_USER_ID);
       this.applyUpdatedPage(updated);
       if (this.selectedPage?.id === targetPageId && !this.pageTags.some((t) => t.id === tag.id)) {
         this.pageTags = [...this.pageTags, tag].sort((a, b) => a.name.localeCompare(b.name));
@@ -241,11 +235,11 @@ class WorkspaceStore {
     this.savingTag = true;
     this.tagActionError = null;
     try {
-      const created = await createTagApi(name, DEFAULT_USER_ID);
+      const created = await this.gateway.createTag(name, DEFAULT_USER_ID);
       this.userTags = [...this.userTags, created].sort((a, b) => a.name.localeCompare(b.name));
       this.userTagsLoaded = true;
 
-      const updated = await updatePageApi(targetPageId, { tagIds: [created.id] }, DEFAULT_USER_ID);
+      const updated = await this.gateway.updatePage(targetPageId, { tagIds: [created.id] }, DEFAULT_USER_ID);
       this.applyUpdatedPage(updated);
       if (this.selectedPage?.id === targetPageId && !this.pageTags.some((t) => t.id === created.id)) {
         this.pageTags = [...this.pageTags, created].sort((a, b) => a.name.localeCompare(b.name));
@@ -263,7 +257,7 @@ class WorkspaceStore {
     this.savingTag = true;
     this.tagActionError = null;
     try {
-      await detachTagFromPageApi(targetPageId, tagId, DEFAULT_USER_ID);
+      await this.gateway.detachTagFromPage(targetPageId, tagId, DEFAULT_USER_ID);
       if (this.selectedPage?.id === targetPageId) {
         this.pageTags = this.pageTags.filter((t) => t.id !== tagId);
       }
@@ -279,7 +273,7 @@ class WorkspaceStore {
     this.savingTag = true;
     this.tagActionError = null;
     try {
-      await deleteUserTagApi(tagId, DEFAULT_USER_ID);
+      await this.gateway.deleteUserTag(tagId, DEFAULT_USER_ID);
       this.userTags = this.userTags.filter((t) => t.id !== tagId);
       this.pageTags = this.pageTags.filter((t) => t.id !== tagId);
     } catch (err) {
@@ -299,7 +293,7 @@ class WorkspaceStore {
     this.loadingChildPages = true;
     this.childPagesError = null;
     try {
-      this.childPages = await fetchChildPages(pageId, DEFAULT_USER_ID, controller.signal);
+      this.childPages = await this.gateway.fetchChildPages(pageId, DEFAULT_USER_ID, controller.signal);
       this.childPagesLoaded = true;
     } catch (err) {
       if (isAbortError(err)) return;
@@ -415,7 +409,7 @@ class WorkspaceStore {
     this.savingTitle = true;
     this.saveTitleError = null;
     try {
-      const updated = await updatePageApi(targetPage.id, { title: newTitle }, DEFAULT_USER_ID);
+      const updated = await this.gateway.updatePage(targetPage.id, { title: newTitle }, DEFAULT_USER_ID);
       this.applyUpdatedPage(updated);
     } catch (err) {
       this.saveTitleError = err instanceof Error ? err.message : 'Unable to update page title';
@@ -430,7 +424,7 @@ class WorkspaceStore {
     this.savingTitle = true;
     this.saveTitleError = null;
     try {
-      const updated = await updatePageApi(targetPage.id, { description: newDescription }, DEFAULT_USER_ID);
+      const updated = await this.gateway.updatePage(targetPage.id, { description: newDescription }, DEFAULT_USER_ID);
       this.applyUpdatedPage(updated);
     } catch (err) {
       this.saveTitleError = err instanceof Error ? err.message : 'Unable to update page description';
@@ -478,7 +472,7 @@ class WorkspaceStore {
           ? this.rootPages.length
           : (this.nodeStates[parentId]?.children.length ?? 0);
 
-      const created = await createPageApi(
+      const created = await this.gateway.createPage(
         { parentId, title: 'Untitled', sortOrder },
         DEFAULT_USER_ID,
       );
@@ -542,7 +536,7 @@ class WorkspaceStore {
     this.deletingPageId = pageId;
     this.pageActionError = null;
     try {
-      await deletePageApi(pageId, DEFAULT_USER_ID);
+      await this.gateway.deletePage(pageId, DEFAULT_USER_ID);
       const removedIds = this.collectDescendantPageIds(pageId);
 
       this.rootPages = this.rootPages.filter((p) => !removedIds.has(p.id));
@@ -578,7 +572,7 @@ class WorkspaceStore {
     this.savingBlock = true;
     this.blockActionError = null;
     try {
-      const created = await createBlockApi(targetPageId, payload, DEFAULT_USER_ID);
+      const created = await this.gateway.createBlock(targetPageId, payload, DEFAULT_USER_ID);
       if (this.selectedPage?.id === targetPageId) {
         this.blocks = [...this.blocks, created].sort((a, b) => a.sortOrder - b.sortOrder);
       }
@@ -599,7 +593,7 @@ class WorkspaceStore {
     const createdList: BlockResponse[] = [];
     try {
       for (const payload of payloads) {
-        const created = await createBlockApi(targetPageId, payload, DEFAULT_USER_ID);
+        const created = await this.gateway.createBlock(targetPageId, payload, DEFAULT_USER_ID);
         createdList.push(created);
       }
       if (this.selectedPage?.id === targetPageId && createdList.length > 0) {
@@ -623,7 +617,7 @@ class WorkspaceStore {
     this.savingBlock = true;
     this.blockActionError = null;
     try {
-      const updated = await updateBlockApi(targetPageId, blockId, payload, DEFAULT_USER_ID);
+      const updated = await this.gateway.updateBlock(targetPageId, blockId, payload, DEFAULT_USER_ID);
       if (this.selectedPage?.id === targetPageId) {
         this.blocks = this.blocks
           .map((item) => (item.id === updated.id ? updated : item))
@@ -665,7 +659,7 @@ class WorkspaceStore {
     try {
       await Promise.all(
         changed.map((block) =>
-          updateBlockApi(targetPageId, block.id, { sortOrder: block.sortOrder }, DEFAULT_USER_ID),
+          this.gateway.updateBlock(targetPageId, block.id, { sortOrder: block.sortOrder }, DEFAULT_USER_ID),
         ),
       );
     } catch (err) {
@@ -684,7 +678,7 @@ class WorkspaceStore {
     this.deletingBlockId = blockId;
     this.blockActionError = null;
     try {
-      await deleteBlockApi(targetPageId, blockId, DEFAULT_USER_ID);
+      await this.gateway.deleteBlock(targetPageId, blockId, DEFAULT_USER_ID);
       if (this.selectedPage?.id === targetPageId) {
         const removedIds = new Set<number>([blockId]);
         let added = true;
@@ -709,6 +703,10 @@ class WorkspaceStore {
       this.deletingBlockId = null;
     }
   }
+}
+
+export function createWorkspaceStore(gateway: WorkspaceGateway = httpWorkspaceGateway): WorkspaceStore {
+  return new WorkspaceStore(gateway);
 }
 
 export const workspaceStore = new WorkspaceStore();

@@ -289,3 +289,40 @@ export async function detachTagFromPage(
     method: 'DELETE',
   });
 }
+
+/**
+ * Transport seam for workspace data operations (HTTP in production, in-memory in tests).
+ */
+export interface WorkspaceGateway {
+  fetchRootPages(userId?: number, signal?: AbortSignal): Promise<PageResponse[]>;
+  fetchChildPages(pageId: number, userId?: number, signal?: AbortSignal): Promise<PageResponse[]>;
+  fetchPageBlocks(pageId: number, userId?: number, signal?: AbortSignal): Promise<BlockResponse[]>;
+  createPage(payload: PageCreationRequest, userId?: number): Promise<PageResponse>;
+  updatePage(pageId: number, payload: PageUpdateRequest, userId?: number): Promise<PageResponse>;
+  deletePage(pageId: number, userId?: number): Promise<void>;
+  createBlock(pageId: number, payload: BlockCreationRequest, userId?: number): Promise<BlockResponse>;
+  updateBlock(pageId: number, blockId: number, payload: BlockUpdateRequest, userId?: number): Promise<BlockResponse>;
+  deleteBlock(pageId: number, blockId: number, userId?: number): Promise<void>;
+  fetchUserTags(userId?: number, signal?: AbortSignal): Promise<TagResponse[]>;
+  createTag(name: string, userId?: number): Promise<TagResponse>;
+  deleteUserTag(tagId: number, userId?: number): Promise<void>;
+  fetchPageTags(pageId: number, userId?: number, signal?: AbortSignal): Promise<TagResponse[]>;
+  detachTagFromPage(pageId: number, tagId: number, userId?: number): Promise<void>;
+}
+
+export const httpWorkspaceGateway: WorkspaceGateway = {
+  fetchRootPages,
+  fetchChildPages,
+  fetchPageBlocks,
+  createPage,
+  updatePage,
+  deletePage,
+  createBlock,
+  updateBlock,
+  deleteBlock,
+  fetchUserTags,
+  createTag,
+  deleteUserTag,
+  fetchPageTags,
+  detachTagFromPage,
+};
