@@ -65,7 +65,7 @@ public class TagService {
         }
     }
     private void validatePage(Long userId, Long pageId){
-        if(!pageRepository.existsByIdAndUserIdAndIsDeletedFalse(userId, pageId)){
+        if(!pageRepository.existsByIdAndUserIdAndIsDeletedFalse(pageId,userId)){
             throw new PageNotFoundException("Page with ID: " + pageId + " Not found");
         }
     }
