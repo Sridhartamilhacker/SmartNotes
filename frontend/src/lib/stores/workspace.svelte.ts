@@ -1,18 +1,24 @@
 import {
   createBlock as createBlockApi,
   createPage as createPageApi,
+  createTag as createTagApi,
   DEFAULT_USER_ID,
   deleteBlock as deleteBlockApi,
   deletePage as deletePageApi,
+  deleteUserTag as deleteUserTagApi,
+  detachTagFromPage as detachTagFromPageApi,
   fetchChildPages,
   fetchPageBlocks,
+  fetchPageTags,
   fetchRootPages,
+  fetchUserTags,
   updateBlock as updateBlockApi,
   updatePage as updatePageApi,
   type BlockCreationRequest,
   type BlockResponse,
   type BlockUpdateRequest,
   type PageResponse,
+  type TagResponse,
 } from '../api/pages';
 
 export interface TreeNodeState {
@@ -62,8 +68,18 @@ class WorkspaceStore {
   childPagesError = $state<string | null>(null);
   childPagesOpen = $state(false);
 
+  userTags = $state<TagResponse[]>([]);
+  userTagsLoaded = $state(false);
+  loadingUserTags = $state(false);
+  pageTags = $state<TagResponse[]>([]);
+  loadingPageTags = $state(false);
+  pageTagsError = $state<string | null>(null);
+  savingTag = $state(false);
+  tagActionError = $state<string | null>(null);
+
   private blocksAbortController: AbortController | null = null;
   private childrenAbortController: AbortController | null = null;
+  private tagsAbortController: AbortController | null = null;
 
   setSidebarHoverOpen(open: boolean): void {
     this.sidebarHoverOpen = open;
@@ -156,6 +172,123 @@ class WorkspaceStore {
     }
   }
 
+  private async loadTagsForPage(pageId: number): Promise<void> {
+    this.tagsAbortController?.abort();
+    const controller = new AbortController();
+    this.tagsAbortController = controller;
+
+    this.loadingPageTags = true;
+    this.pageTagsError = null;
+    try {
+      this.pageTags = await fetchPageTags(pageId, DEFAULT_USER_ID, controller.signal);
+    } catch (err) {
+      if (isAbortError(err)) return;
+      this.pageTagsError = err instanceof Error ? err.message : 'Unable to load page tags';
+    } finally {
+      if (this.tagsAbortController === controller) {
+        this.loadingPageTags = false;
+      }
+    }
+  }
+
+  async loadUserTags(force = false): Promise<void> {
+    if (this.loadingUserTags) return;
+    if (this.userTagsLoaded && !force) return;
+
+    this.loadingUserTags = true;
+    try {
+      this.userTags = await fetchUserTags(DEFAULT_USER_ID);
+      this.userTagsLoaded = true;
+    } catch (err) {
+      this.tagActionError = err instanceof Error ? err.message : 'Unable to load tags';
+    } finally {
+      this.loadingUserTags = false;
+    }
+  }
+
+  async attachTagToPage(tag: TagResponse): Promise<void> {
+    if (!this.selectedPage || this.savingTag) return;
+    if (this.pageTags.some((t) => t.id === tag.id)) return;
+
+    const targetPageId = this.selectedPage.id;
+    this.savingTag = true;
+    this.tagActionError = null;
+    try {
+      const updated = await updatePageApi(targetPageId, { tagIds: [tag.id] }, DEFAULT_USER_ID);
+      this.applyUpdatedPage(updated);
+      if (this.selectedPage?.id === targetPageId && !this.pageTags.some((t) => t.id === tag.id)) {
+        this.pageTags = [...this.pageTags, tag].sort((a, b) => a.name.localeCompare(b.name));
+      }
+    } catch (err) {
+      this.tagActionError = err instanceof Error ? err.message : 'Unable to attach tag';
+    } finally {
+      this.savingTag = false;
+    }
+  }
+
+  async createAndAttachTag(rawName: string): Promise<void> {
+    if (!this.selectedPage || this.savingTag) return;
+    const name = rawName.trim();
+    if (!name) return;
+
+    const existing = this.userTags.find((t) => t.name.toLowerCase() === name.toLowerCase());
+    if (existing) {
+      await this.attachTagToPage(existing);
+      return;
+    }
+
+    const targetPageId = this.selectedPage.id;
+    this.savingTag = true;
+    this.tagActionError = null;
+    try {
+      const created = await createTagApi(name, DEFAULT_USER_ID);
+      this.userTags = [...this.userTags, created].sort((a, b) => a.name.localeCompare(b.name));
+      this.userTagsLoaded = true;
+
+      const updated = await updatePageApi(targetPageId, { tagIds: [created.id] }, DEFAULT_USER_ID);
+      this.applyUpdatedPage(updated);
+      if (this.selectedPage?.id === targetPageId && !this.pageTags.some((t) => t.id === created.id)) {
+        this.pageTags = [...this.pageTags, created].sort((a, b) => a.name.localeCompare(b.name));
+      }
+    } catch (err) {
+      this.tagActionError = err instanceof Error ? err.message : 'Unable to create tag';
+    } finally {
+      this.savingTag = false;
+    }
+  }
+
+  async detachTagFromPage(tagId: number): Promise<void> {
+    if (!this.selectedPage || this.savingTag) return;
+    const targetPageId = this.selectedPage.id;
+    this.savingTag = true;
+    this.tagActionError = null;
+    try {
+      await detachTagFromPageApi(targetPageId, tagId, DEFAULT_USER_ID);
+      if (this.selectedPage?.id === targetPageId) {
+        this.pageTags = this.pageTags.filter((t) => t.id !== tagId);
+      }
+    } catch (err) {
+      this.tagActionError = err instanceof Error ? err.message : 'Unable to remove tag';
+    } finally {
+      this.savingTag = false;
+    }
+  }
+
+  async deleteUserTag(tagId: number): Promise<void> {
+    if (this.savingTag) return;
+    this.savingTag = true;
+    this.tagActionError = null;
+    try {
+      await deleteUserTagApi(tagId, DEFAULT_USER_ID);
+      this.userTags = this.userTags.filter((t) => t.id !== tagId);
+      this.pageTags = this.pageTags.filter((t) => t.id !== tagId);
+    } catch (err) {
+      this.tagActionError = err instanceof Error ? err.message : 'Unable to delete tag';
+    } finally {
+      this.savingTag = false;
+    }
+  }
+
   async loadChildPagesForPage(pageId: number, force = false): Promise<void> {
     if (this.childPagesLoaded && !force) return;
 
@@ -184,6 +317,9 @@ class WorkspaceStore {
     this.saveTitleError = null;
     this.blockActionError = null;
     this.blocks = [];
+    this.pageTags = [];
+    this.pageTagsError = null;
+    this.tagActionError = null;
     this.childPages = [];
     this.childPagesLoaded = false;
     this.childPagesError = null;
@@ -191,6 +327,7 @@ class WorkspaceStore {
     this.sidebarHoverOpen = false;
 
     void this.loadBlocksForPage(page.id);
+    void this.loadTagsForPage(page.id);
   }
 
   selectPage(page: PageResponse): void {
@@ -224,6 +361,7 @@ class WorkspaceStore {
   refreshActivePage(): void {
     if (this.selectedPage) {
       void this.loadBlocksForPage(this.selectedPage.id);
+      void this.loadTagsForPage(this.selectedPage.id);
     }
   }
 
@@ -236,11 +374,15 @@ class WorkspaceStore {
   closePage(): void {
     this.blocksAbortController?.abort();
     this.childrenAbortController?.abort();
+    this.tagsAbortController?.abort();
     this.selectedPage = null;
     this.breadcrumbs = [];
     this.saveTitleError = null;
     this.blockActionError = null;
     this.blocks = [];
+    this.pageTags = [];
+    this.pageTagsError = null;
+    this.tagActionError = null;
     this.childPages = [];
     this.childPagesLoaded = false;
     this.childPagesOpen = false;

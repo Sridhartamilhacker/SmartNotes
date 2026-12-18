@@ -10,6 +10,11 @@ export interface PageResponse {
   updatedAt: string;
 }
 
+export interface TagResponse {
+  id: number;
+  name: string;
+}
+
 export interface BlockResponse {
   id: number;
   parentBlockId: number | null;
@@ -112,6 +117,7 @@ export interface PageUpdateRequest {
   title?: string | null;
   description?: string | null;
   sortOrder?: number | null;
+  tagIds?: number[] | null;
 }
 
 export interface BlockCreationRequest {
@@ -228,6 +234,58 @@ export async function deleteBlock(
   userId: number = DEFAULT_USER_ID,
 ): Promise<void> {
   return requestVoid(`/api/${userId}/pages/${pageId}/blocks/${blockId}`, {
+    method: 'DELETE',
+  });
+}
+
+/** GET /api/{userId}/tags — loads all tags belonging to the user. */
+export async function fetchUserTags(
+  userId: number = DEFAULT_USER_ID,
+  signal?: AbortSignal,
+): Promise<TagResponse[]> {
+  return requestJson<TagResponse[]>(`/api/${userId}/tags`, { signal });
+}
+
+/** POST /api/{userId}/tags — creates a new tag for the user. */
+export async function createTag(
+  name: string,
+  userId: number = DEFAULT_USER_ID,
+): Promise<TagResponse> {
+  return requestJson<TagResponse>(`/api/${userId}/tags`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ name }),
+  });
+}
+
+/** DELETE /api/{userId}/tags/{tagId} — deletes a tag for the user. */
+export async function deleteUserTag(
+  tagId: number,
+  userId: number = DEFAULT_USER_ID,
+): Promise<void> {
+  return requestVoid(`/api/${userId}/tags/${tagId}`, {
+    method: 'DELETE',
+  });
+}
+
+/** GET /api/{userId}/pages/{pageId}/tags — lazy-loads tags attached to a page. */
+export async function fetchPageTags(
+  pageId: number,
+  userId: number = DEFAULT_USER_ID,
+  signal?: AbortSignal,
+): Promise<TagResponse[]> {
+  return requestJson<TagResponse[]>(`/api/${userId}/pages/${pageId}/tags`, { signal });
+}
+
+/** DELETE /api/{userId}/pages/{pageId}/tags/{tagId} — detaches a tag from a page. */
+export async function detachTagFromPage(
+  pageId: number,
+  tagId: number,
+  userId: number = DEFAULT_USER_ID,
+): Promise<void> {
+  return requestVoid(`/api/${userId}/pages/${pageId}/tags/${tagId}`, {
     method: 'DELETE',
   });
 }

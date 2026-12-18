@@ -78,10 +78,10 @@
 - `frontend/src/App.svelte` — Thin JetBrains Islands layout shell (`<Sidebar />`, `<PageBreadcrumbs />`, `<PageView />`, `Edited` timestamp + Refresh/Close/Theme controls, `Ctrl+\` & `Esc` shortcuts).
 
 ### State, API & Utilities (`frontend/src/lib/`)
-- `stores/workspace.svelte.ts` — `workspaceStore` (Svelte 5 runes): manages `sidebarHoverOpen`, `privateNotesOpen`, `rootPages`, `nodeStates` (lazy-loaded tree), `selectedPage`, `breadcrumbs`, `blocks`, `childPages`, `createPage()`, `updateTitle()`, `updateDescription()`, `deletePage()`, `createBlock()`, `createBlocks()`, `updateBlock()`, `reorderBlocks()`, and `deleteBlock()`.
+- `stores/workspace.svelte.ts` — `workspaceStore` (Svelte 5 runes): manages `sidebarHoverOpen`, `privateNotesOpen`, `rootPages`, `nodeStates` (lazy-loaded tree), `selectedPage`, `breadcrumbs`, `blocks`, `pageTags`, `userTags`, `childPages`, `createPage()`, `updateTitle()`, `updateDescription()`, `deletePage()`, `createBlock()`, `createBlocks()`, `updateBlock()`, `reorderBlocks()`, `deleteBlock()`, `attachTagToPage()`, `createAndAttachTag()`, `detachTagFromPage()`, and `deleteUserTag()`.
 - `theme.svelte.ts` — `themeStore` managing `light`/`dark` override + `prefers-color-scheme` sync.
 - `api/health.ts` — `checkBackendHealth()`.
-- `api/pages.ts` — `fetchRootPages`, `fetchChildPages`, `fetchPageBlocks`, `createPage`, `updatePage`, `updatePageTitle`, `deletePage`, `createBlock`, `updateBlock`, `deleteBlock` (with RFC 9457 `ProblemDetail.detail` error parsing).
+- `api/pages.ts` — `fetchRootPages`, `fetchChildPages`, `fetchPageBlocks`, `createPage`, `updatePage`, `updatePageTitle`, `deletePage`, `createBlock`, `updateBlock`, `deleteBlock`, `fetchUserTags`, `createTag`, `deleteUserTag`, `fetchPageTags`, and `detachTagFromPage` (with RFC 9457 `ProblemDetail.detail` error parsing).
 - `utils/pageTitle.ts` — `parsePageTitle()` & `composePageTitle()` (splits/combines leading emoji grapheme stored in `page.title`).
 - `utils/inlineFormat.ts` — `parseInlineSegments()` (`**bold**`, `*italic*`, `~~strike~~`, `` `code` ``, `$formula$`), `applyInlineFormat()`, rich-text DOM/Markdown helpers (`markdownToEditorHtml()`, `editorDomToMarkdown()`, `toggleRichTextFormat()`), `parseCodeBlock()`, and `composeCodeBlock()`.
 - `utils/codeHighlight.ts` — `highlightCode()` zero-dependency syntax tokenizer for `CODE` blocks (`typescript`, `javascript`, `java`, `python`, `sql`, `bash`, `json`, `html`, `css`, `yaml`).
@@ -93,7 +93,8 @@
   - `Sidebar.svelte` — `68px` folded rail (`S` logo + `Private Notes` icon) expanding to `272px` hover drawer with `+` (new root page) & refresh actions and the recursive page tree.
   - `SidebarTreeItem.svelte` — Recursive lazy-expanding tree node with leading emoji (or `FileText`), title, and hover `+` (add subpage) & trash (delete page) actions.
 - `pages/`
-  - `PageView.svelte` — Document editor with clickable emoji icon, inline-editable title & description, dynamic viewport/scroll-filled empty ghost-block slots, and bottom collapsible `Pages` sub-page list.
+  - `PageView.svelte` — Document editor with clickable emoji icon, inline-editable title & description, `<PageTags />`, dynamic viewport/scroll-filled empty ghost-block slots, and bottom collapsible `Pages` sub-page list.
+  - `PageTags.svelte` — Lazy-loaded page tag chips with inline search/create/attach/detach tag picker popover.
   - `PageBreadcrumbs.svelte` — Clickable ancestor breadcrumb trail in the editor top bar.
   - `EmojiPickerPopover.svelte` — Native `popover="auto"` wrapping `emoji-picker-element` + local `emoji-picker-element-data` dataset + **Remove** icon action.
   - `BlockRenderer.svelte` — Click-to-edit (`Enter` to save), `/` slash-command block creation/conversion, drag-and-drop reordering, gutter `GripVertical` + recycle-bin delete button, `CODE` language tagging, and right-click selection formatting.

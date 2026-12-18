@@ -39,7 +39,7 @@ public class TagService {
     @Transactional
     public void createTagForPage(Long userId, Long tagId, Long pageId){
         validateUser(userId);
-        validatePage(userId,tagId);
+        validatePage(userId,pageId);
         if(!tagRepo.existsById(tagId)){
             throw new TagNotFoundException("The Tag with Id: " + tagId + " Not Found");
         }
@@ -54,7 +54,7 @@ public class TagService {
         tagRepo.deleteByIdAndUserId(tagId,userId);
     }
     @Transactional
-    public int deleteTagForPage(Long userId, Long tagId, Long pageId){
+    public int deleteTagForPage(Long userId, Long pageId,Long tagId){
         validateUser(userId);
         validatePage(userId,pageId);
         return tagRepo.deletedByPageId(tagId,pageId);

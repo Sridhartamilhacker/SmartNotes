@@ -11,6 +11,7 @@
   import { composePageTitle, parsePageTitle } from '../../utils/pageTitle';
   import BlockRenderer from './BlockRenderer.svelte';
   import EmojiPickerPopover from './EmojiPickerPopover.svelte';
+  import PageTags from './PageTags.svelte';
 
   const page = $derived(workspaceStore.selectedPage);
   const parsedTitle = $derived(page ? parsePageTitle(page.title) : { icon: null, text: '' });
@@ -240,6 +241,8 @@
             {/if}
           </button>
         {/if}
+
+        <PageTags />
       </header>
 
       <!-- 1. Contents (Blocks) -->

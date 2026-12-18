@@ -5,18 +5,13 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import sri.local.smart_notes.exception.PageNotFoundException;
-import sri.local.smart_notes.exception.TagNotFoundException;
 import sri.local.smart_notes.exception.UserNotFoundException;
-import sri.local.smart_notes.model.Tag;
 import sri.local.smart_notes.model.dto.PageCreationRequest;
 import sri.local.smart_notes.model.dto.PageResponse;
 import sri.local.smart_notes.model.dto.PageUpdateRequest;
-import sri.local.smart_notes.model.dto.TagResponse;
 import sri.local.smart_notes.repository.PageRepository;
-import sri.local.smart_notes.repository.TagRepository;
 
 import java.time.Instant;
-import java.util.HashSet;
 import java.util.List;
 
 @Service
