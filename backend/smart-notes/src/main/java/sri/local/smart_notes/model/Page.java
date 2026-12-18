@@ -4,6 +4,7 @@ import jakarta.persistence.*;
 import lombok.*;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
+import sri.local.smart_notes.model.dto.TagCreationRequest;
 
 import java.time.Instant;
 import java.util.HashSet;
@@ -41,10 +42,4 @@ public class Page {
     @Column(name = "deleted_at")
     private Instant deletedAt;
 
-    @ManyToMany
-    @JoinTable(name = "page_tags",
-            joinColumns = @JoinColumn(name = "page_id") ,
-            inverseJoinColumns = @JoinColumn(name = "tag_id")
-            )
-    private Set<Tag> tags = new HashSet<>();
 }
