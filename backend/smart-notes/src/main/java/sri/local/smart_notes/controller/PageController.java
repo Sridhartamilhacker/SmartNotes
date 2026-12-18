@@ -6,9 +6,11 @@ import org.springframework.web.bind.annotation.*;
 
 import jakarta.validation.Valid;
 import org.springframework.web.util.UriComponentsBuilder;
+import sri.local.smart_notes.exception.TagNotFoundException;
 import sri.local.smart_notes.model.dto.*;
 import sri.local.smart_notes.service.BlockService;
 import sri.local.smart_notes.service.PageService;
+import sri.local.smart_notes.service.TagService;
 
 import java.net.URI;
 import java.util.List;
@@ -19,6 +21,7 @@ import java.util.List;
 public class PageController {
     private final PageService pageService;
     private final BlockService blockService;
+    private final TagService tagService;
     @GetMapping
     public ResponseEntity<List<PageResponse>> getAllRootPages(@PathVariable Long userId){
         var pages = pageService.findAllRootPagesByUser(userId);
@@ -94,6 +97,24 @@ public class PageController {
         if(rowsAffected == -1){
             throw new RuntimeException("Block deletion failed");
         }
+        return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/{pageId}/tags")
+    public ResponseEntity<List<TagResponse>> getAllTagsByPage(@PathVariable Long userId,
+                                                              @PathVariable Long pageId
+    ){
+        var tags = tagService.getAllTagsForPage(userId,pageId).stream().map(TagResponse::fromEntity).toList();
+        return ResponseEntity.ok(tags);
+    }
+    @DeleteMapping("/{pageId}/tags/{tagId}")
+    public ResponseEntity<Void> deleteTagForPage(@PathVariable Long userId,
+                                                 @PathVariable Long pageId,
+                                                 @PathVariable Long tagId){
+       int affectedRow =  tagService.deleteTagForPage(userId, pageId, tagId);
+       if(affectedRow == 0){
+           throw new TagNotFoundException("The Tag with Id: " + tagId + " Not Found");
+       }
         return ResponseEntity.noContent().build();
     }
 }

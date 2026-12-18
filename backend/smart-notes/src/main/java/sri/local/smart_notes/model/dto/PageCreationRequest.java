@@ -5,6 +5,8 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import sri.local.smart_notes.model.Page;
 
+import java.util.Set;
+
 
 public record PageCreationRequest (
         @Nullable

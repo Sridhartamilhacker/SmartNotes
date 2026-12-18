@@ -5,13 +5,13 @@ import sri.local.smart_notes.model.Page;
 import java.time.Instant;
 
 public record PageResponse(
-    Long id,
-    Long parent_id,
-    String title,
-    int sortOrder,
-    String description,
-    Instant createdAt,
-    Instant updatedAt
+        Long id,
+        Long parent_id,
+        String title,
+        int sortOrder,
+        String description,
+        Instant createdAt,
+        Instant updatedAt
 ) {
     public static PageResponse fromEntity(Page page){
         return new PageResponse(page.getId(),

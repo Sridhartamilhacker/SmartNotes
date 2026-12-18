@@ -5,13 +5,18 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import sri.local.smart_notes.exception.PageNotFoundException;
+import sri.local.smart_notes.exception.TagNotFoundException;
 import sri.local.smart_notes.exception.UserNotFoundException;
+import sri.local.smart_notes.model.Tag;
 import sri.local.smart_notes.model.dto.PageCreationRequest;
 import sri.local.smart_notes.model.dto.PageResponse;
 import sri.local.smart_notes.model.dto.PageUpdateRequest;
+import sri.local.smart_notes.model.dto.TagResponse;
 import sri.local.smart_notes.repository.PageRepository;
+import sri.local.smart_notes.repository.TagRepository;
 
 import java.time.Instant;
+import java.util.HashSet;
 import java.util.List;
 
 @Service
@@ -19,14 +24,17 @@ import java.util.List;
 @Transactional(readOnly = true)
 public class PageService {
     private final PageRepository pageRepo;
+    private final TagService tagService;
 
     public List<PageResponse> findAllRootPagesByUser( @NotNull Long userId){
         validateUser(userId);
-        return pageRepo.findAllByUser(userId);
+        var pages = pageRepo.findAllByUserIdAndParentIdNullAndIsDeletedFalseOrderBySortOrderAsc(userId);
+        return pages.stream().map(PageResponse::fromEntity).toList();
     }
     public List<PageResponse> findAllChildPages(@NotNull Long userId, @NotNull Long pageId){
         validateUser(userId);
-        return pageRepo.findAllByParentId(userId,pageId);
+        var pages =  pageRepo.findAllByUserIdAndParentIdAndIsDeletedFalseOrderBySortOrderAsc(userId,pageId);
+        return pages.stream().map(PageResponse::fromEntity).toList();
     }
 
     @Transactional
@@ -42,6 +50,11 @@ public class PageService {
         }
         if(req.description() != null){
             savedPage.setDescription(req.description());
+        }
+        if(req.tagIds() != null && !req.tagIds().isEmpty()){
+            for(var tag : req.tagIds()){
+                tagService.createTagForPage(userId,tag,pageId);
+            }
         }
         pageRepo.save(savedPage);
         return PageResponse.fromEntity(savedPage);
