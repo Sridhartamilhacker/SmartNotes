@@ -81,6 +81,7 @@
 - `stores/workspace.svelte.ts` — `workspaceStore` (Svelte 5 runes): manages `sidebarHoverOpen`, `privateNotesOpen`, `rootPages`, `nodeStates` (lazy-loaded tree), `selectedPage`, `breadcrumbs`, `blocks`, `pageTags`, `userTags`, `childPages`, `createPage()`, `updateTitle()`, `updateDescription()`, `deletePage()`, `createBlock()`, `createBlocks()`, `updateBlock()`, `reorderBlocks()`, `deleteBlock()`, `attachTagToPage()`, `createAndAttachTag()`, `detachTagFromPage()`, and `deleteUserTag()`.
 - `theme.svelte.ts` — `themeStore` managing `light`/`dark` override + `prefers-color-scheme` sync.
 - `api/health.ts` — `checkBackendHealth()`.
+- `api/quote.ts` — `fetchRandomQuote()` (DummyJSON open quotes API with offline learning/education fallback).
 - `api/pages.ts` — `WorkspaceGateway` interface + `httpWorkspaceGateway` adapter (`fetchRootPages`, `fetchChildPages`, `fetchPageBlocks`, `createPage`, `updatePage`, `updatePageTitle`, `deletePage`, `createBlock`, `updateBlock`, `deleteBlock`, `fetchUserTags`, `createTag`, `deleteUserTag`, `fetchPageTags`, `detachTagFromPage`) with RFC 9457 `ProblemDetail.detail` error parsing.
 - `utils/pageTitle.ts` — `parsePageTitle()` & `composePageTitle()` (splits/combines leading emoji grapheme stored in `page.title`).
 - `utils/inlineFormat.ts` — `parseInlineSegments()` (`**bold**`, `*italic*`, `~~strike~~`, `` `code` ``, `$formula$`), `applyInlineFormat()`, rich-text DOM/Markdown helpers (`markdownToEditorHtml()`, `editorDomToMarkdown()`, `toggleRichTextFormat()`), `parseCodeBlock()`, and `composeCodeBlock()`.
@@ -94,6 +95,7 @@
   - `SidebarTreeItem.svelte` — Recursive lazy-expanding tree node with leading emoji (or `FileText`), title, and hover `+` (add subpage) & trash (delete page) actions.
 - `pages/`
   - `PageView.svelte` — Document editor with clickable emoji icon, `<InlineTextField />` title & description, `<PageTags />`, dynamic viewport/scroll-filled empty ghost-block slots, and bottom collapsible `Pages` sub-page list.
+  - `EmptyHomeQuote.svelte` — Empty-state home screen showing an educational/motivational quote, `New page`, and `New quote` actions.
   - `InlineTextField.svelte` — Reusable inline click-to-edit text field (`Enter` to commit, `Escape` to cancel).
   - `PageTags.svelte` — Lazy-loaded page tag chips with inline search/create/attach/detach tag picker popover.
   - `PageBreadcrumbs.svelte` — Clickable ancestor breadcrumb trail in the editor top bar.

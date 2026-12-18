@@ -13,12 +13,18 @@
     <script>
       try {
         var scheme = localStorage.getItem('smartnotes-color-scheme');
+        var resolved =
+          scheme === 'light' || scheme === 'dark'
+            ? scheme
+            : window.matchMedia('(prefers-color-scheme: dark)').matches
+              ? 'dark'
+              : 'light';
         if (scheme === 'light' || scheme === 'dark') {
           document.querySelector('meta[name="color-scheme"]').content = scheme;
-          document.documentElement.classList.toggle('dark', scheme === 'dark');
-        } else if (window.matchMedia('(prefers-color-scheme: dark)').matches) {
-          document.documentElement.classList.add('dark');
         }
+        document.documentElement.classList.toggle('dark', resolved === 'dark');
+        document.documentElement.classList.toggle('light', resolved === 'light');
+        document.documentElement.style.colorScheme = resolved;
       } catch (e) {}
     </script>
     <title>SmartNotes</title>

@@ -23,7 +23,10 @@ function syncDom(override: ColorScheme | null, resolved: ColorScheme): void {
   if (meta) {
     meta.setAttribute('content', override ?? 'light dark');
   }
-  document.documentElement.classList.toggle('dark', resolved === 'dark');
+  const root = document.documentElement;
+  root.classList.toggle('dark', resolved === 'dark');
+  root.classList.toggle('light', resolved === 'light');
+  root.style.colorScheme = resolved;
 }
 
 class ThemeStore {

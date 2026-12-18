@@ -5,6 +5,7 @@
   import Sidebar from './lib/components/sidebar/Sidebar.svelte';
   import PageBreadcrumbs from './lib/components/pages/PageBreadcrumbs.svelte';
   import PageView from './lib/components/pages/PageView.svelte';
+  import EmptyHomeQuote from './lib/components/pages/EmptyHomeQuote.svelte';
 
   function formatTimestamp(iso: string | undefined): string {
     if (!iso) return '';
@@ -105,11 +106,7 @@
     {#if workspaceStore.selectedPage}
       <PageView />
     {:else}
-      <div class="flex flex-1 items-center justify-center p-8 text-center">
-        <p class="text-sm text-[var(--sn-muted)]">
-          Hover the sidebar to open Private Notes.
-        </p>
-      </div>
+      <EmptyHomeQuote />
     {/if}
   </main>
 </div>
