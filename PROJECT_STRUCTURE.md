@@ -96,6 +96,7 @@
 - `pages/`
   - `PageView.svelte` — Document editor with clickable emoji icon, `<InlineTextField />` title & description, `<PageTags />`, dynamic viewport/scroll-filled empty ghost-block slots, and bottom collapsible `Pages` sub-page list.
   - `EmptyHomeQuote.svelte` — Empty-state home screen showing an educational/motivational quote, `New page`, and `New quote` actions.
+  - `TagSearchModal.svelte` — Double-press `Shift` tag search modal with 1-second debounce, keyboard navigation, and direct page jump.
   - `InlineTextField.svelte` — Reusable inline click-to-edit text field (`Enter` to commit, `Escape` to cancel).
   - `PageTags.svelte` — Lazy-loaded page tag chips with inline search/create/attach/detach tag picker popover.
   - `PageBreadcrumbs.svelte` — Clickable ancestor breadcrumb trail in the editor top bar.
