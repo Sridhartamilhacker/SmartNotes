@@ -20,7 +20,7 @@ public class SearchService {
     }
 
     private void validateUser(Long userId){
-        if(userId != -1){
+        if(userId != 1){
             throw new UserNotFoundException("User Not Found With ID: " + userId);
         }
     }
