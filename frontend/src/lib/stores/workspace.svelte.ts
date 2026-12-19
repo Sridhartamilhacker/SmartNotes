@@ -330,6 +330,21 @@ class WorkspaceStore {
     this.openPage(page, trail);
   }
 
+  openPageById(pageId: number, title: string): void {
+    const existing = this.findPageById(pageId);
+    this.selectPage(
+      existing ?? {
+        id: pageId,
+        parent_id: null,
+        title,
+        sortOrder: 0,
+        description: null,
+        createdAt: '',
+        updatedAt: '',
+      },
+    );
+  }
+
   selectChildPage(child: PageResponse): void {
     const existingIndex = this.breadcrumbs.findIndex((item) => item.id === child.id);
     const nextTrail =

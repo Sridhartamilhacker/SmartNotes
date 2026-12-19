@@ -6,6 +6,7 @@
   import PageBreadcrumbs from './lib/components/pages/PageBreadcrumbs.svelte';
   import PageView from './lib/components/pages/PageView.svelte';
   import EmptyHomeQuote from './lib/components/pages/EmptyHomeQuote.svelte';
+  import TagSearchModal from './lib/components/pages/TagSearchModal.svelte';
 
   function formatTimestamp(iso: string | undefined): string {
     if (!iso) return '';
@@ -36,6 +37,7 @@
 </script>
 
 <svelte:window onkeydown={handleKeydown} />
+<TagSearchModal />
 
 <a href="#main-content" class="skip-link visually-hidden">Skip to main content</a>
 

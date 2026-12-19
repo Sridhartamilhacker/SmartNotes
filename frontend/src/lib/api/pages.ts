@@ -15,6 +15,11 @@ export interface TagResponse {
   name: string;
 }
 
+export interface SearchResponse {
+  pageId: number;
+  title: string;
+}
+
 export interface BlockResponse {
   id: number;
   parentBlockId: number | null;
@@ -288,6 +293,20 @@ export async function detachTagFromPage(
   return requestVoid(`/api/${userId}/pages/${pageId}/tags/${tagId}`, {
     method: 'DELETE',
   });
+}
+
+/** GET /api/{userId}/search/?query=... — searches pages by tag name (Spring Page response). */
+export async function searchPagesByTag(
+  query: string,
+  userId: number = DEFAULT_USER_ID,
+  signal?: AbortSignal,
+): Promise<SearchResponse[]> {
+  const params = new URLSearchParams({ query, page: '0', size: '20' });
+  const data = await requestJson<{ content?: SearchResponse[] }>(
+    `/api/${userId}/search/?${params.toString()}`,
+    { signal },
+  );
+  return data.content ?? [];
 }
 
 /**
