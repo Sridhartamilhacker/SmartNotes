@@ -1,10 +1,13 @@
 package sri.local.smart_notes.repository;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import sri.local.smart_notes.model.Tag;
+import sri.local.smart_notes.projection.SearchProjection;
 
 import java.util.List;
 
@@ -27,6 +30,19 @@ public interface TagRepository extends JpaRepository<Tag, Long> {
     DELETE FROM page_tags WHERE tag_id = :tageId AND page_id = :pageId
     """, nativeQuery = true)
     int deletedByPageId( @Param("tagId") Long tagId, @Param(("pageId")) Long pageId);
+    @Query(value = """
+        SELECT DISTINCT p.id, p.name
+        FROM tags t JOIN page_tags pt ON t.id = pt.tag_id
+        JOIN pages p ON pt.page_id = p.id
+        WHERE t.user_id = :userId AND t.name LIKE CONCAT('%', :query, '%')
+        """,
+        countQuery = """
+        SELECT COUNT(DISTINCT p.id)
+        FROM tags t JOIN page_tags pt ON t.id = pt.tag_id
+        JOIN pages p ON pt.page_id = p.id
+        WHERE t.user_id = :userId AND t.name LIKE CONCAT('%', :query, '%')
+        """, nativeQuery = true)
+    Page<SearchProjection> searchPages(@Param("userId") Long userId, @Param("query") String query, Pageable pageable);
     boolean existsByIdAndUserId(Long id, Long userId);
     void deleteByIdAndUserId(Long id, Long userId);
 }
