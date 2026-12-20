@@ -19,8 +19,8 @@ public class HealthController {
     @GetMapping
     public ResponseEntity<HealthResponse>  getHealth(){
         var health = healthEndpoint.healthForPath("db");
-        if(health == null || health.getStatus().equals("DOWN")){
-            var stat = new HealthResponse("DOWN","DOWN", Instant.now());
+        if (health == null || "DOWN".equalsIgnoreCase(health.getStatus().getCode())) {
+            var stat = new HealthResponse("DOWN", "DOWN", Instant.now());
             return ResponseEntity.internalServerError().body(stat);
         }
         var status = health.getStatus();

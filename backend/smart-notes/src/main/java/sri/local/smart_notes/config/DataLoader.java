@@ -13,6 +13,7 @@ import sri.local.smart_notes.repository.PageRepository;
 import java.util.List;
 
 @Component
+@Profile("!test")
 @RequiredArgsConstructor
 public class DataLoader implements CommandLineRunner {
 
