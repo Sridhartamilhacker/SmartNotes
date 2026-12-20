@@ -24,7 +24,8 @@ public class BlockService {
     private final PageRepository pageRepository;
 
     public List<BlockResponse> findAllBlocksByPage(Long pageId, Long userId){
-        validatePage(pageId,userId);
+        validateUser(userId);
+        validatePage(pageId, userId);
         return blockRepository.findAllByPageId(pageId);
     }
 
@@ -46,6 +47,13 @@ public class BlockService {
             new BlockNotFoundException("The Block with Id: " + blockId + " Not found")
         );
         if(req.parentBlockId() != null){
+            if (req.parentBlockId().equals(blockId)) {
+                throw new IllegalArgumentException("A block cannot be its own parent");
+            }
+            validateBlock(req.parentBlockId(), pageId);
+            if (blockRepository.findAllChildBlockId(blockId, pageId).contains(req.parentBlockId())) {
+                throw new IllegalArgumentException("A block cannot be nested under its own descendant");
+            }
             block.setParentBlockId(req.parentBlockId());
         }
         if(req.content() != null){
@@ -64,9 +72,9 @@ public class BlockService {
     public int deleteBlocks(Long userId, Long pageId,Long blockId){
         validateUser(userId);
         validatePage(pageId,userId);
-        List<Long> childBlockIds = blockRepository.findAllChildBlockId(blockId,pageId);
+        List<Long> childBlockIds = blockRepository.findAllChildBlockId(blockId, pageId);
         if(childBlockIds.isEmpty()){
-            return 1;
+            throw new BlockNotFoundException("The Block with Id: " + blockId + " Not found");
         }
         int affectedRow =  blockRepository.softDeleteByBlockIds( pageId, childBlockIds, Instant.now());
         return childBlockIds.size() == affectedRow ? 1 : -1;

@@ -146,10 +146,21 @@ class BlockServiceTest {
     }
 
     @Test
+    void findAllBlocksByPage_throwsUserNotFound_whenUserIsInvalid() {
+        assertThatThrownBy(() -> blockService.findAllBlocksByPage(10L, 2L))
+                .isInstanceOf(UserNotFoundException.class);
+
+        verify(pageRepository, never()).existsByIdAndUserIdAndIsDeletedFalse(any(), any());
+        verify(blockRepository, never()).findAllByPageId(any());
+    }
+
+    @Test
     void updateBlock_updatesAllProvidedFields_whenBlockExists() {
         Block existing = sampleBlock(50L, 10L, null, BlockType.TEXT, "Old", 0);
         when(pageRepository.existsByIdAndUserIdAndIsDeletedFalse(10L, 1L)).thenReturn(true);
         when(blockRepository.findByIdAndPageIdAndIsDeletedFalse(50L, 10L)).thenReturn(Optional.of(existing));
+        when(blockRepository.existsByIdAndPageIdAndIsDeletedFalse(5L, 10L)).thenReturn(true);
+        when(blockRepository.findAllChildBlockId(50L, 10L)).thenReturn(List.of(50L));
 
         BlockUpdateRequest req = new BlockUpdateRequest(BlockType.H1, "Updated", 5L, 3);
         BlockResponse actual = blockService.updateBlock(1L, 10L, 50L, req);
@@ -159,6 +170,36 @@ class BlockServiceTest {
         assertThat(actual.parentBlockId()).isEqualTo(5L);
         assertThat(actual.sortOrder()).isEqualTo(3);
         verify(blockRepository).save(existing);
+    }
+
+    @Test
+    void updateBlock_throwsIllegalArgument_whenSelfParented() {
+        Block existing = sampleBlock(50L, 10L, null, BlockType.TEXT, "Old", 0);
+        when(pageRepository.existsByIdAndUserIdAndIsDeletedFalse(10L, 1L)).thenReturn(true);
+        when(blockRepository.findByIdAndPageIdAndIsDeletedFalse(50L, 10L)).thenReturn(Optional.of(existing));
+
+        BlockUpdateRequest req = new BlockUpdateRequest(null, null, 50L, null);
+        assertThatThrownBy(() -> blockService.updateBlock(1L, 10L, 50L, req))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("own parent");
+
+        verify(blockRepository, never()).save(any());
+    }
+
+    @Test
+    void updateBlock_throwsIllegalArgument_whenParentIsDescendant() {
+        Block existing = sampleBlock(50L, 10L, null, BlockType.TEXT, "Old", 0);
+        when(pageRepository.existsByIdAndUserIdAndIsDeletedFalse(10L, 1L)).thenReturn(true);
+        when(blockRepository.findByIdAndPageIdAndIsDeletedFalse(50L, 10L)).thenReturn(Optional.of(existing));
+        when(blockRepository.existsByIdAndPageIdAndIsDeletedFalse(51L, 10L)).thenReturn(true);
+        when(blockRepository.findAllChildBlockId(50L, 10L)).thenReturn(List.of(50L, 51L));
+
+        BlockUpdateRequest req = new BlockUpdateRequest(null, null, 51L, null);
+        assertThatThrownBy(() -> blockService.updateBlock(1L, 10L, 50L, req))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("descendant");
+
+        verify(blockRepository, never()).save(any());
     }
 
     @Test
@@ -228,13 +269,14 @@ class BlockServiceTest {
     }
 
     @Test
-    void deleteBlocks_returnsOne_whenNoActiveBlocksFound() {
+    void deleteBlocks_throwsBlockNotFound_whenNoActiveBlocksFound() {
         when(pageRepository.existsByIdAndUserIdAndIsDeletedFalse(10L, 1L)).thenReturn(true);
         when(blockRepository.findAllChildBlockId(404L, 10L)).thenReturn(List.of());
 
-        int result = blockService.deleteBlocks(1L, 10L, 404L);
+        assertThatThrownBy(() -> blockService.deleteBlocks(1L, 10L, 404L))
+                .isInstanceOf(BlockNotFoundException.class)
+                .hasMessageContaining("404");
 
-        assertThat(result).isEqualTo(1);
         verify(blockRepository, never()).softDeleteByBlockIds(any(), any(), any());
     }
 
