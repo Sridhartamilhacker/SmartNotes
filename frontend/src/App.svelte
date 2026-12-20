@@ -25,6 +25,9 @@
       return;
     }
     if (event.key === 'Escape') {
+      if (workspaceStore.tagSearchOpen) {
+        return;
+      }
       if (workspaceStore.sidebarHoverOpen) {
         workspaceStore.setSidebarHoverOpen(false);
         return;

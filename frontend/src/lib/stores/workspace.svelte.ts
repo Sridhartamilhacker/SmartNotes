@@ -5,6 +5,7 @@ import {
   type BlockResponse,
   type BlockUpdateRequest,
   type PageResponse,
+  type SearchResponse,
   type TagResponse,
   type WorkspaceGateway,
 } from '../api/pages';
@@ -33,6 +34,7 @@ class WorkspaceStore {
   }
 
   sidebarHoverOpen = $state(false);
+  tagSearchOpen = $state(false);
 
   privateNotesOpen = $state(true);
   rootPages = $state<PageResponse[]>([]);
@@ -47,6 +49,7 @@ class WorkspaceStore {
   deletingPageId = $state<number | null>(null);
   pageActionError = $state<string | null>(null);
   savingTitle = $state(false);
+  savingDescription = $state(false);
   saveTitleError = $state<string | null>(null);
 
   blocks = $state<BlockResponse[]>([]);
@@ -74,6 +77,14 @@ class WorkspaceStore {
   private blocksAbortController: AbortController | null = null;
   private childrenAbortController: AbortController | null = null;
   private tagsAbortController: AbortController | null = null;
+
+  setTagSearchOpen(open: boolean): void {
+    this.tagSearchOpen = open;
+  }
+
+  async searchPagesByTag(query: string, signal?: AbortSignal): Promise<SearchResponse[]> {
+    return this.gateway.searchPagesByTag(query, DEFAULT_USER_ID, signal);
+  }
 
   setSidebarHoverOpen(open: boolean): void {
     this.sidebarHoverOpen = open;
@@ -434,9 +445,9 @@ class WorkspaceStore {
   }
 
   async updateDescription(newDescription: string): Promise<void> {
-    if (!this.selectedPage || this.savingTitle) return;
+    if (!this.selectedPage || this.savingDescription) return;
     const targetPage = this.selectedPage;
-    this.savingTitle = true;
+    this.savingDescription = true;
     this.saveTitleError = null;
     try {
       const updated = await this.gateway.updatePage(targetPage.id, { description: newDescription }, DEFAULT_USER_ID);
@@ -444,7 +455,7 @@ class WorkspaceStore {
     } catch (err) {
       this.saveTitleError = err instanceof Error ? err.message : 'Unable to update page description';
     } finally {
-      this.savingTitle = false;
+      this.savingDescription = false;
     }
   }
 
@@ -616,11 +627,15 @@ class WorkspaceStore {
       }
       return createdList;
     } catch (err) {
-      if (this.selectedPage?.id === targetPageId && createdList.length > 0) {
-        this.blocks = [...this.blocks, ...createdList].sort((a, b) => a.sortOrder - b.sortOrder);
+      if (createdList.length > 0) {
+        await Promise.allSettled(
+          createdList.map((block) =>
+            this.gateway.deleteBlock(targetPageId, block.id, DEFAULT_USER_ID),
+          ),
+        );
       }
       this.blockActionError = err instanceof Error ? err.message : 'Unable to create blocks';
-      return createdList;
+      return [];
     } finally {
       this.savingBlock = false;
     }

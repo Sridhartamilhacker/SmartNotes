@@ -327,6 +327,7 @@ export interface WorkspaceGateway {
   deleteUserTag(tagId: number, userId?: number): Promise<void>;
   fetchPageTags(pageId: number, userId?: number, signal?: AbortSignal): Promise<TagResponse[]>;
   detachTagFromPage(pageId: number, tagId: number, userId?: number): Promise<void>;
+  searchPagesByTag(query: string, userId?: number, signal?: AbortSignal): Promise<SearchResponse[]>;
 }
 
 export const httpWorkspaceGateway: WorkspaceGateway = {
@@ -344,4 +345,5 @@ export const httpWorkspaceGateway: WorkspaceGateway = {
   deleteUserTag,
   fetchPageTags,
   detachTagFromPage,
+  searchPagesByTag,
 };

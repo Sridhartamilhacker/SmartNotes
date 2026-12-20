@@ -117,11 +117,24 @@ function createInMemoryGateway(): WorkspaceGateway {
     async detachTagFromPage(pageId: number, tagId: number) {
       pageTags.get(pageId)?.delete(tagId);
     },
+    async searchPagesByTag(query: string) {
+      const q = query.trim().toLowerCase();
+      if (!q) return [];
+      const matchingTagIds = new Set(
+        tags.filter((t) => t.name.toLowerCase().includes(q)).map((t) => t.id),
+      );
+      return pages
+        .filter((p) => {
+          const ids = pageTags.get(p.id);
+          return ids && [...ids].some((id) => matchingTagIds.has(id));
+        })
+        .map((p) => ({ pageId: p.id, title: p.title }));
+    },
   };
 }
 
 describe('WorkspaceStore (via InMemoryGateway)', () => {
-  it('loads root pages, opens a page, creates blocks, and attaches/detaches tags', async () => {
+  it('loads root pages, opens a page, creates blocks, searches, and attaches/detaches tags', async () => {
     const store = createWorkspaceStore(createInMemoryGateway());
     await store.loadRootPages();
     expect(store.rootPages).toHaveLength(1);
@@ -136,7 +149,46 @@ describe('WorkspaceStore (via InMemoryGateway)', () => {
     await store.createAndAttachTag('Architecture');
     expect(store.pageTags.map((t) => t.name)).toEqual(['Architecture']);
 
+    const hits = await store.searchPagesByTag('arch');
+    expect(hits).toEqual([{ pageId: 1, title: 'Root Note' }]);
+
     await store.detachTagFromPage(store.pageTags[0].id);
     expect(store.pageTags).toHaveLength(0);
+  });
+
+  it('saves title and description concurrently without dropping either', async () => {
+    const store = createWorkspaceStore(createInMemoryGateway());
+    await store.loadRootPages();
+    store.selectPage(store.rootPages[0]);
+
+    await Promise.all([store.updateTitle('Renamed'), store.updateDescription('Details')]);
+
+    expect(store.selectedPage?.title).toBe('Renamed');
+    expect(store.selectedPage?.description).toBe('Details');
+  });
+
+  it('rolls back already-created blocks when createBlocks fails mid-batch', async () => {
+    const gateway = createInMemoryGateway();
+    let calls = 0;
+    const origCreate = gateway.createBlock;
+    gateway.createBlock = async (pageId, payload) => {
+      calls += 1;
+      if (calls === 2) throw new Error('boom');
+      return origCreate(pageId, payload);
+    };
+
+    const store = createWorkspaceStore(gateway);
+    await store.loadRootPages();
+    store.selectPage(store.rootPages[0]);
+
+    const result = await store.createBlocks([
+      { type: 'TEXT', content: 'one', sortOrder: 0 },
+      { type: 'TEXT', content: 'two', sortOrder: 1 },
+    ]);
+
+    expect(result).toEqual([]);
+    expect(store.blocks).toEqual([]);
+    expect(store.blockActionError).toBe('boom');
+    expect(await gateway.fetchPageBlocks(1)).toEqual([]);
   });
 });

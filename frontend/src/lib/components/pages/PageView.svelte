@@ -119,8 +119,8 @@
               onCommit={commitTitleText}
             />
 
-            {#if workspaceStore.savingTitle}
-              <LoaderCircle class="h-4 w-4 shrink-0 animate-spin text-[var(--sn-muted)]" aria-label="Saving title" />
+            {#if workspaceStore.savingTitle || workspaceStore.savingDescription}
+              <LoaderCircle class="h-4 w-4 shrink-0 animate-spin text-[var(--sn-muted)]" aria-label="Saving page details" />
             {/if}
           </div>
         </div>

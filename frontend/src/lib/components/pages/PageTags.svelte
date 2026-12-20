@@ -4,6 +4,7 @@
 
   let pickerOpen = $state(false);
   let query = $state('');
+  let confirmDeleteTagId = $state<number | null>(null);
   let containerEl = $state<HTMLDivElement | null>(null);
   let inputEl = $state<HTMLInputElement | null>(null);
 
@@ -29,6 +30,7 @@
     pageId;
     pickerOpen = false;
     query = '';
+    confirmDeleteTagId = null;
   });
 
   // Close picker on outside click.
@@ -38,6 +40,7 @@
     function handlePointerDown(event: PointerEvent) {
       if (containerEl && !containerEl.contains(event.target as Node)) {
         pickerOpen = false;
+        confirmDeleteTagId = null;
       }
     }
 
@@ -57,6 +60,7 @@
   function togglePicker() {
     if (pickerOpen) {
       pickerOpen = false;
+      confirmDeleteTagId = null;
     } else {
       openPicker();
     }
@@ -89,7 +93,11 @@
     } else if (event.key === 'Escape') {
       event.preventDefault();
       event.stopPropagation();
-      pickerOpen = false;
+      if (confirmDeleteTagId !== null) {
+        confirmDeleteTagId = null;
+      } else {
+        pickerOpen = false;
+      }
     }
   }
 </script>
@@ -178,16 +186,41 @@
                 <Hash class="h-3 w-3 shrink-0 text-[var(--sn-muted)]" aria-hidden="true" />
                 <span class="truncate">{tag.name}</span>
               </button>
-              <button
-                type="button"
-                onclick={() => void workspaceStore.deleteUserTag(tag.id)}
-                disabled={workspaceStore.savingTag}
-                aria-label={`Delete tag ${tag.name} everywhere`}
-                title="Delete tag"
-                class="me-1 inline-flex h-6 w-6 items-center justify-center rounded-md text-[var(--sn-muted)] opacity-0 group-hover:opacity-100 focus:opacity-100 hover:bg-[var(--sn-danger-surface)] hover:text-[var(--sn-danger)] transition-all cursor-pointer"
-              >
-                <Trash2 class="h-3 w-3" aria-hidden="true" />
-              </button>
+              {#if confirmDeleteTagId === tag.id}
+                <div class="me-1 flex items-center gap-1">
+                  <button
+                    type="button"
+                    onclick={async () => {
+                      await workspaceStore.deleteUserTag(tag.id);
+                      confirmDeleteTagId = null;
+                    }}
+                    disabled={workspaceStore.savingTag}
+                    aria-label={`Confirm delete tag ${tag.name} everywhere`}
+                    class="rounded-md bg-[var(--sn-danger-surface)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--sn-danger)] cursor-pointer disabled:opacity-50"
+                  >
+                    Delete?
+                  </button>
+                  <button
+                    type="button"
+                    onclick={() => (confirmDeleteTagId = null)}
+                    aria-label="Cancel delete"
+                    class="inline-flex h-5 w-5 items-center justify-center rounded-md text-[var(--sn-muted)] hover:text-[var(--sn-ink)] cursor-pointer"
+                  >
+                    <X class="h-3 w-3" aria-hidden="true" />
+                  </button>
+                </div>
+              {:else}
+                <button
+                  type="button"
+                  onclick={() => (confirmDeleteTagId = tag.id)}
+                  disabled={workspaceStore.savingTag}
+                  aria-label={`Delete tag ${tag.name} everywhere`}
+                  title="Delete tag everywhere"
+                  class="me-1 inline-flex h-6 w-6 items-center justify-center rounded-md text-[var(--sn-muted)] opacity-0 group-hover:opacity-100 focus:opacity-100 hover:bg-[var(--sn-danger-surface)] hover:text-[var(--sn-danger)] transition-all cursor-pointer"
+                >
+                  <Trash2 class="h-3 w-3" aria-hidden="true" />
+                </button>
+              {/if}
             </div>
           {/each}
 

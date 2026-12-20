@@ -1,13 +1,14 @@
 <script lang="ts">
+  import { onDestroy } from 'svelte';
   import { CircleAlert, FileText, Hash, LoaderCircle, Search, X } from '@lucide/svelte';
-  import { searchPagesByTag, type SearchResponse } from '../../api/pages';
+  import type { SearchResponse } from '../../api/pages';
   import { workspaceStore } from '../../stores/workspace.svelte';
   import { parsePageTitle } from '../../utils/pageTitle';
 
   const DOUBLE_SHIFT_MS = 400;
   const DEBOUNCE_MS = 1000;
 
-  let open = $state(false);
+  const open = $derived(workspaceStore.tagSearchOpen);
   let query = $state('');
   let results = $state<SearchResponse[]>([]);
   let loading = $state(false);
@@ -28,7 +29,7 @@
   }
 
   function openModal() {
-    open = true;
+    workspaceStore.setTagSearchOpen(true);
     query = '';
     results = [];
     error = null;
@@ -39,9 +40,14 @@
 
   function closeModal() {
     clearPending();
-    open = false;
+    workspaceStore.setTagSearchOpen(false);
     loading = false;
   }
+
+  onDestroy(() => {
+    clearPending();
+    workspaceStore.setTagSearchOpen(false);
+  });
 
   function handleWindowKeydown(event: KeyboardEvent) {
     if (event.key === 'Shift' && !event.repeat && !event.ctrlKey && !event.metaKey && !event.altKey) {
@@ -78,7 +84,7 @@
       const controller = new AbortController();
       abortController = controller;
       try {
-        results = await searchPagesByTag(q, undefined, controller.signal);
+        results = await workspaceStore.searchPagesByTag(q, controller.signal);
         searchedQuery = q;
         activeIndex = 0;
       } catch (err) {
