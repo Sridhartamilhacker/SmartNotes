@@ -28,7 +28,10 @@ public class PageService {
     }
     public List<PageResponse> findAllChildPages(@NotNull Long userId, @NotNull Long pageId){
         validateUser(userId);
-        var pages =  pageRepo.findAllByUserIdAndParentIdAndIsDeletedFalseOrderBySortOrderAsc(userId,pageId);
+        if (!pageRepo.existsByIdAndUserIdAndIsDeletedFalse(pageId, userId)) {
+            throw new PageNotFoundException("Page was not found with ID: " + pageId);
+        }
+        var pages = pageRepo.findAllByUserIdAndParentIdAndIsDeletedFalseOrderBySortOrderAsc(userId, pageId);
         return pages.stream().map(PageResponse::fromEntity).toList();
     }
 
@@ -68,9 +71,9 @@ public class PageService {
     @Transactional
     public int softDeletePage(Long userId, Long pageId){
         validateUser(userId);
-        List<Long> childPageIds = pageRepo.findChildPageIds(userId,pageId);
+        List<Long> childPageIds = pageRepo.findChildPageIds(userId, pageId);
         if(childPageIds.isEmpty()){
-            return 1;
+            throw new PageNotFoundException("Page was not found with ID: " + pageId);
         }
         int rowsAffected =  pageRepo.softDeleteByPageIds(userId, childPageIds, Instant.now());
         return childPageIds.size() == rowsAffected ? 1 : -1;

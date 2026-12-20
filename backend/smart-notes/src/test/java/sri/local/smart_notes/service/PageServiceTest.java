@@ -16,6 +16,7 @@ import sri.local.smart_notes.repository.PageRepository;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -31,13 +32,11 @@ class PageServiceTest {
     @Mock
     private PageRepository pageRepo;
 
+    @Mock
+    private TagService tagService;
+
     @InjectMocks
     private PageService pageService;
-
-    private static PageResponse samplePageResponse(Long id, Long parentId, String title) {
-        Instant now = Instant.now();
-        return new PageResponse(id, parentId, title, 0, "desc", now, now);
-    }
 
     private static Page samplePageEntity(Long id, Long userId, Long parentId, String title) {
         Page page = new Page();
@@ -53,13 +52,16 @@ class PageServiceTest {
 
     @Test
     void findAllRootPagesByUser_returnsPages_whenUserIsValid() {
-        List<PageResponse> expected = List.of(samplePageResponse(10L, null, "Root Note"));
-        when(pageRepo.findAllByUser(1L)).thenReturn(expected);
+        Page root = samplePageEntity(10L, 1L, null, "Root Note");
+        when(pageRepo.findAllByUserIdAndParentIdNullAndIsDeletedFalseOrderBySortOrderAsc(1L))
+                .thenReturn(List.of(root));
 
         List<PageResponse> actual = pageService.findAllRootPagesByUser(1L);
 
-        assertThat(actual).isEqualTo(expected);
-        verify(pageRepo).findAllByUser(1L);
+        assertThat(actual).hasSize(1);
+        assertThat(actual.getFirst().id()).isEqualTo(10L);
+        assertThat(actual.getFirst().title()).isEqualTo("Root Note");
+        verify(pageRepo).findAllByUserIdAndParentIdNullAndIsDeletedFalseOrderBySortOrderAsc(1L);
     }
 
     @Test
@@ -68,18 +70,33 @@ class PageServiceTest {
                 .isInstanceOf(UserNotFoundException.class)
                 .hasMessageContaining("2");
 
-        verify(pageRepo, never()).findAllByUser(any());
+        verify(pageRepo, never()).findAllByUserIdAndParentIdNullAndIsDeletedFalseOrderBySortOrderAsc(any());
     }
 
     @Test
-    void findAllChildPages_returnsChildPages_whenUserIsValid() {
-        List<PageResponse> expected = List.of(samplePageResponse(11L, 10L, "Child Note"));
-        when(pageRepo.findAllByParentId(1L, 10L)).thenReturn(expected);
+    void findAllChildPages_returnsChildPages_whenParentExists() {
+        Page child = samplePageEntity(11L, 1L, 10L, "Child Note");
+        when(pageRepo.existsByIdAndUserIdAndIsDeletedFalse(10L, 1L)).thenReturn(true);
+        when(pageRepo.findAllByUserIdAndParentIdAndIsDeletedFalseOrderBySortOrderAsc(1L, 10L))
+                .thenReturn(List.of(child));
 
         List<PageResponse> actual = pageService.findAllChildPages(1L, 10L);
 
-        assertThat(actual).isEqualTo(expected);
-        verify(pageRepo).findAllByParentId(1L, 10L);
+        assertThat(actual).hasSize(1);
+        assertThat(actual.getFirst().id()).isEqualTo(11L);
+        assertThat(actual.getFirst().parent_id()).isEqualTo(10L);
+        verify(pageRepo).findAllByUserIdAndParentIdAndIsDeletedFalseOrderBySortOrderAsc(1L, 10L);
+    }
+
+    @Test
+    void findAllChildPages_throwsPageNotFound_whenParentDoesNotExist() {
+        when(pageRepo.existsByIdAndUserIdAndIsDeletedFalse(404L, 1L)).thenReturn(false);
+
+        assertThatThrownBy(() -> pageService.findAllChildPages(1L, 404L))
+                .isInstanceOf(PageNotFoundException.class)
+                .hasMessageContaining("404");
+
+        verify(pageRepo, never()).findAllByUserIdAndParentIdAndIsDeletedFalseOrderBySortOrderAsc(any(), any());
     }
 
     @Test
@@ -88,20 +105,21 @@ class PageServiceTest {
                 .isInstanceOf(UserNotFoundException.class)
                 .hasMessageContaining("99");
 
-        verify(pageRepo, never()).findAllByParentId(any(), any());
+        verify(pageRepo, never()).findAllByUserIdAndParentIdAndIsDeletedFalseOrderBySortOrderAsc(any(), any());
     }
 
     @Test
-    void updatePageTitle_updatesAllProvidedFields_whenPageExists() {
+    void updatePageTitle_updatesAllProvidedFieldsAndAttachesTags_whenPageExists() {
         Page existing = samplePageEntity(10L, 1L, null, "Old Title");
         when(pageRepo.findByIdAndUserIdAndIsDeletedFalse(10L, 1L)).thenReturn(Optional.of(existing));
 
-        PageUpdateRequest req = new PageUpdateRequest("  New Title  ", "New description", 5);
+        PageUpdateRequest req = new PageUpdateRequest("  New Title  ", "New description", 5, Set.of(7L));
         PageResponse response = pageService.updatePageTitle(10L, 1L, req);
 
         assertThat(response.title()).isEqualTo("New Title");
         assertThat(response.description()).isEqualTo("New description");
         assertThat(response.sortOrder()).isEqualTo(5);
+        verify(tagService).createTagForPage(1L, 7L, 10L);
         verify(pageRepo).save(existing);
     }
 
@@ -110,18 +128,19 @@ class PageServiceTest {
         Page existing = samplePageEntity(10L, 1L, null, "Existing Title");
         when(pageRepo.findByIdAndUserIdAndIsDeletedFalse(10L, 1L)).thenReturn(Optional.of(existing));
 
-        PageUpdateRequest req = new PageUpdateRequest(null, "Updated description", null);
+        PageUpdateRequest req = new PageUpdateRequest(null, "Updated description", null, null);
         PageResponse response = pageService.updatePageTitle(10L, 1L, req);
 
         assertThat(response.title()).isEqualTo("Existing Title");
         assertThat(response.description()).isEqualTo("Updated description");
         assertThat(response.sortOrder()).isEqualTo(1);
+        verify(tagService, never()).createTagForPage(any(), any(), any());
         verify(pageRepo).save(existing);
     }
 
     @Test
     void updatePageTitle_throwsUserNotFound_whenUserIsInvalid() {
-        PageUpdateRequest req = new PageUpdateRequest("Title", null, null);
+        PageUpdateRequest req = new PageUpdateRequest("Title", null, null, null);
 
         assertThatThrownBy(() -> pageService.updatePageTitle(10L, 2L, req))
                 .isInstanceOf(UserNotFoundException.class);
@@ -133,7 +152,7 @@ class PageServiceTest {
     @Test
     void updatePageTitle_throwsPageNotFound_whenPageDoesNotExist() {
         when(pageRepo.findByIdAndUserIdAndIsDeletedFalse(999L, 1L)).thenReturn(Optional.empty());
-        PageUpdateRequest req = new PageUpdateRequest("Title", null, null);
+        PageUpdateRequest req = new PageUpdateRequest("Title", null, null, null);
 
         assertThatThrownBy(() -> pageService.updatePageTitle(999L, 1L, req))
                 .isInstanceOf(PageNotFoundException.class)
@@ -210,12 +229,13 @@ class PageServiceTest {
     }
 
     @Test
-    void softDeletePage_returnsOne_whenNoActivePagesFound() {
+    void softDeletePage_throwsPageNotFound_whenNoActivePagesFound() {
         when(pageRepo.findChildPageIds(1L, 999L)).thenReturn(List.of());
 
-        int result = pageService.softDeletePage(1L, 999L);
+        assertThatThrownBy(() -> pageService.softDeletePage(1L, 999L))
+                .isInstanceOf(PageNotFoundException.class)
+                .hasMessageContaining("999");
 
-        assertThat(result).isEqualTo(1);
         verify(pageRepo, never()).softDeleteByPageIds(any(), any(), any());
     }
 

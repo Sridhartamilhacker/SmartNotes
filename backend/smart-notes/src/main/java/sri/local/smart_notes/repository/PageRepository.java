@@ -5,7 +5,6 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import sri.local.smart_notes.model.Page;
-import sri.local.smart_notes.model.dto.PageResponse;
 
 import java.time.Instant;
 import java.util.List;

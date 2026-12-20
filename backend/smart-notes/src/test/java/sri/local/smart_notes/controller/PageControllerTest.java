@@ -10,6 +10,7 @@ import sri.local.smart_notes.exception.BlockNotFoundException;
 import sri.local.smart_notes.exception.PageNotFoundException;
 import sri.local.smart_notes.exception.UserNotFoundException;
 import sri.local.smart_notes.model.BlockType;
+import sri.local.smart_notes.model.Tag;
 import sri.local.smart_notes.model.dto.BlockCreationRequest;
 import sri.local.smart_notes.model.dto.BlockResponse;
 import sri.local.smart_notes.model.dto.BlockUpdateRequest;
@@ -18,6 +19,7 @@ import sri.local.smart_notes.model.dto.PageResponse;
 import sri.local.smart_notes.model.dto.PageUpdateRequest;
 import sri.local.smart_notes.service.BlockService;
 import sri.local.smart_notes.service.PageService;
+import sri.local.smart_notes.service.TagService;
 
 import java.time.Instant;
 import java.util.List;
@@ -44,6 +46,9 @@ class PageControllerTest {
 
     @MockitoBean
     private BlockService blockService;
+
+    @MockitoBean
+    private TagService tagService;
 
     private static PageResponse samplePage(Long id, Long parentId, String title) {
         Instant now = Instant.now();
@@ -346,5 +351,36 @@ class PageControllerTest {
         mockMvc.perform(delete("/api/1/pages/999/blocks/50"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.detail").value("The page with page id : 999 not found"));
+    }
+
+    @Test
+    void getAllTagsByPage_returnsOkWithTags() throws Exception {
+        Tag tag = new Tag();
+        tag.setId(3L);
+        tag.setUserId(1L);
+        tag.setName("java");
+        when(tagService.getAllTagsForPage(1L, 10L)).thenReturn(List.of(tag));
+
+        mockMvc.perform(get("/api/1/pages/10/tags"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value(3))
+                .andExpect(jsonPath("$[0].name").value("java"));
+    }
+
+    @Test
+    void deleteTagForPage_returnsNoContent_whenDetached() throws Exception {
+        when(tagService.deleteTagForPage(1L, 10L, 3L)).thenReturn(1);
+
+        mockMvc.perform(delete("/api/1/pages/10/tags/3"))
+                .andExpect(status().isNoContent());
+    }
+
+    @Test
+    void deleteTagForPage_returnsNotFound_whenTagNotAttached() throws Exception {
+        when(tagService.deleteTagForPage(1L, 10L, 99L)).thenReturn(0);
+
+        mockMvc.perform(delete("/api/1/pages/10/tags/99"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.detail").value("The Tag with Id: 99 Not Found"));
     }
 }
