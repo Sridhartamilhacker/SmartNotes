@@ -16,7 +16,7 @@ import java.util.List;
 
 @Service
 @RequiredArgsConstructor
-@Transactional
+@Transactional(readOnly = true)
 public class TagService {
     private final TagRepository tagRepo;
     private final PageRepository pageRepository;
@@ -39,11 +39,11 @@ public class TagService {
     @Transactional
     public void createTagForPage(Long userId, Long tagId, Long pageId){
         validateUser(userId);
-        validatePage(userId,pageId);
-        if(!tagRepo.existsById(tagId)){
+        validatePage(userId, pageId);
+        if(!tagRepo.existsByIdAndUserId(tagId, userId)){
             throw new TagNotFoundException("The Tag with Id: " + tagId + " Not Found");
         }
-        tagRepo.saveTagForPage(tagId,pageId);
+        tagRepo.saveTagForPage(tagId, pageId);
     }
     @Transactional
     public void deleteTagForUser(Long userId, Long tagId){

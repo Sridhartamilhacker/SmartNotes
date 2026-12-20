@@ -12,7 +12,7 @@ public record TagCreationRequest(
     public Tag toEntity(Long userId){
         Tag tag = new Tag();
         tag.setUserId(userId);
-        tag.setName(name);
+        tag.setName(name.trim());
         return tag;
     }
 }

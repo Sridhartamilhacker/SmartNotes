@@ -6,7 +6,6 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.util.UriComponentsBuilder;
-import sri.local.smart_notes.model.Tag;
 import sri.local.smart_notes.model.dto.TagCreationRequest;
 import sri.local.smart_notes.model.dto.TagResponse;
 import sri.local.smart_notes.service.TagService;
@@ -21,8 +20,10 @@ public class TagController {
     private final TagService tagService;
 
     @GetMapping
-    public ResponseEntity<List<Tag>> getAllTagsByUser(@PathVariable Long userId){
-        var tags = tagService.getAllTagsForUser(userId);
+    public ResponseEntity<List<TagResponse>> getAllTagsByUser(@PathVariable Long userId){
+        var tags = tagService.getAllTagsForUser(userId).stream()
+                .map(TagResponse::fromEntity)
+                .toList();
         return ResponseEntity.ok(tags);
     }
     @PostMapping
