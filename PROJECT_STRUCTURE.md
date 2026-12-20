@@ -63,8 +63,8 @@
 - `db/migration/V2__AddingDeleteAtColumn.sql` — Adds `deleted_at` column and live-record indexes to `pages` and `blocks`.
 
 ### Tests (`src/test/java/sri/local/smart_notes/`)
-- `controller/HealthControllerTest.java` & `controller/PageControllerTest.java` — `@WebMvcTest` controller & `ProblemDetail` error tests.
-- `service/PageServiceTest.java` & `service/BlockServiceTest.java` — Mockito unit tests for all service methods and failure paths.
+- `controller/HealthControllerTest.java`, `controller/PageControllerTest.java`, `controller/TagControllerTest.java` & `controller/SearchControllerTest.java` — `@WebMvcTest` controller & `ProblemDetail` error tests.
+- `service/PageServiceTest.java`, `service/BlockServiceTest.java`, `service/TagServiceTest.java` & `service/SearchServiceTest.java` — Mockito unit tests for service methods and failure paths.
 
 ---
 
