@@ -26,4 +26,12 @@ public class TrashController {
         var pages = pageService.getAllDeletedPages(userId,pageable);
         return ResponseEntity.ok(pages);
     }
+    @PostMapping("/{pageId}")
+    public ResponseEntity<Void> restore(@PathVariable Long userId, @PathVariable Long pageId){
+        boolean isSuccess = pageService.restoreSoftDeletedPages(userId,pageId);
+        if(!isSuccess){
+            throw new RuntimeException("Page restoration failed");
+        }
+        return ResponseEntity.noContent().build();
+    }
 }

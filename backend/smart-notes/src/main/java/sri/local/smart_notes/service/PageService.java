@@ -33,8 +33,7 @@ public class PageService {
         if (!pageRepo.existsByIdAndUserIdAndIsDeletedFalse(pageId, userId)) {
             throw new PageNotFoundException("Page was not found with ID: " + pageId);
         }
-        var pages = pageRepo.findAllChildPages(userId, pageId);
-        return pages.stream().map(PageResponse::fromEntity).toList();
+        return pageRepo.findAllChildPages(userId, pageId);
     }
 
     @Transactional
@@ -84,6 +83,16 @@ public class PageService {
         validateUser(userId);
         var deletedPages = pageRepo.findAllDeletedPages(userId,pageable);
         return deletedPages.map(p -> new TrashViewResponse(p.getId(),p.getParentId(),p.getTitle(),p.getDeletedAt()));
+    }
+    @Transactional
+    public boolean restoreSoftDeletedPages(Long userId, Long pageId){
+        validateUser(userId);
+        List<Long> childPageIds = pageRepo.findDeletedChildPageIds(userId, pageId);
+        if(childPageIds.isEmpty()){
+            throw new PageNotFoundException("Page was not found with ID: " + pageId);
+        }
+        int rowsAffected = pageRepo.restoreSoftDeletedPages(userId,childPageIds,Instant.now());
+        return childPageIds.size() == rowsAffected;
     }
 
     private void validateUser(Long userId){

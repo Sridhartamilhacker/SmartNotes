@@ -44,6 +44,18 @@ public interface PageRepository extends JpaRepository<Page, Long> {
         SELECT id FROM tree
     """,  nativeQuery = true)
     List<Long> findChildPageIds(@Param("userId") Long userId, @Param("pageId") Long parentId);
+    @Query(value = """
+    WITH RECURSIVE tree AS (
+            SELECT id FROM pages
+            WHERE id = :pageId AND user_id = :userId AND is_deleted = true
+            UNION ALL
+            SELECT p.id FROM pages p
+            JOIN tree t ON p.parent_id = t.id
+            WHERE p.is_deleted = true AND p.user_id = :userId
+        )
+        SELECT id FROM tree
+    """,  nativeQuery = true)
+    List<Long> findDeletedChildPageIds(@Param("userId") Long userId, @Param("pageId") Long parentId);
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("""
         UPDATE Page p
@@ -51,7 +63,13 @@ public interface PageRepository extends JpaRepository<Page, Long> {
         WHERE p.id IN :pageId AND p.userId = :userId AND p.isDeleted = false
         """)
     int softDeleteByPageIds( @Param("userId") Long userId, @Param("pageId") List<Long> pageId , @Param("now") Instant deletedAt);
-
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+        UPDATE Page p
+        SET p.isDeleted = false, p.deletedAt = NULL, p.updatedAt = :now
+        WHERE p.id IN :pageId AND p.userId = :userId AND p.isDeleted = true
+        """)
+    int restoreSoftDeletedPages(@Param("userId") Long userId, @Param("pageId") List<Long> pageId, @Param("now") Instant restoredAt);
     @Query(value = """
     select p.id AS id,p.parent_id AS parentId ,p.title AS title ,p.deleted_at AS deletedAt
     from pages p

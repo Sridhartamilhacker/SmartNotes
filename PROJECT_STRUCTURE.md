@@ -39,7 +39,7 @@
   - `BlockType.java` — Enum: `TEXT`, `H1`–`H6`, `BULLETED_LIST`, `NUMBERED_LIST`, `TODO`, `QUOTE`, `CODE`, `DIVIDER`, `TABLE`, `IMAGE`, `CALLOUT`.
   - `dto/`
     - `HealthResponse.java`
-    - `PageResponse.java` — Record (`id`, `parent_id`, `title`, `sortOrder`, `description`, `createdAt`, `updatedAt`) with `fromEntity(Page)`.
+    - `PageResponse.java` — Record (`id`, `parentId`, `title`, `sortOrder`, `description`, `createdAt`, `updatedAt`) with `fromEntity(Page)`.
     - `PageCreationRequest.java` — Record (`parentId`, `title`, `description`, `sortOrder`) with `toEntity()`.
     - `PageUpdateRequest.java` — Record (`title`, `description`, `sortOrder`) for partial `PATCH` updates.
     - `BlockResponse.java` — Record (`id`, `parentBlockId`, `type`, `content`, `sortOrder`, `createdAt`, `updatedAt`) with `fromEntity(Block)`.
@@ -93,7 +93,7 @@
 - `sidebar/`
   - `Sidebar.svelte` — `68px` folded rail (`S` logo + `Private Notes` icon + bottom `Trash` icon) expanding to `272px` hover drawer with `+` (new root page) & refresh actions, the recursive page tree, and bottom `Trash` popover trigger.
   - `SidebarTreeItem.svelte` — Recursive lazy-expanding tree node with leading emoji (or `FileText`), title, and hover `+` (add subpage) & trash (delete page) actions.
-  - `TrashPopover.svelte` — Compact top-layer `popover="auto"` anchored beside the sidebar bottom listing soft-deleted trash-root pages (`GET /api/{userId}/trash`) with pagination and a per-row `...` menu (`Restore` option ready to connect to backend restore endpoint).
+  - `TrashPopover.svelte` — Compact top-layer `popover="auto"` anchored beside the sidebar bottom listing soft-deleted trash-root pages (`GET /api/{userId}/trash`) with pagination and a per-row `...` menu (`Restore` wired to `POST /api/{userId}/trash/{pageId}`).
 - `pages/`
   - `PageView.svelte` — Document editor with clickable emoji icon, `<InlineTextField />` title & description, `<PageTags />`, dynamic viewport/scroll-filled empty ghost-block slots, and bottom collapsible `Pages` sub-page list.
   - `EmptyHomeQuote.svelte` — Empty-state home screen showing an educational/motivational quote, `New page`, and `New quote` actions.
