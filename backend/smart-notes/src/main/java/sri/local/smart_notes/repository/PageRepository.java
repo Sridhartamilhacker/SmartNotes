@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import sri.local.smart_notes.model.Page;
+import sri.local.smart_notes.model.dto.PageResponse;
 import sri.local.smart_notes.projection.TrashViewProjection;
 
 import java.time.Instant;
@@ -15,8 +16,20 @@ import java.util.Optional;
 
 public interface PageRepository extends JpaRepository<Page, Long> {
 
-    List<Page> findAllByUserIdAndParentIdNullAndIsDeletedFalseOrderBySortOrderAsc(Long userId);
-    List<Page> findAllByUserIdAndParentIdAndIsDeletedFalseOrderBySortOrderAsc(Long userId, Long parentId);
+    @Query("""
+        SELECT new sri.local.smart_notes.model.dto.PageResponse(p.id,p.parentId,p.title,p.sortOrder,p.description,p.createdAt,p.updatedAt)
+        FROM Page p
+        WHERE p.userId = :userId AND p.parentId IS NULL AND p.isDeleted = false
+        ORDER BY p.sortOrder ASC
+    """)
+    List<PageResponse> findRootPagesByUser(@Param("userId") Long userId);
+    @Query("""
+        SELECT new sri.local.smart_notes.model.dto.PageResponse(p.id,p.parentId,p.title,p.sortOrder,p.description,p.createdAt,p.updatedAt)
+        FROM Page p
+        WHERE p.userId = :userId AND p.parentId = :parentId AND p.isDeleted = false
+        ORDER BY p.sortOrder ASC
+    """)
+    List<PageResponse> findAllChildPages(@Param("userId") Long userId, @Param("parentId") Long parentId);
     Optional<Page> findByIdAndUserIdAndIsDeletedFalse(Long pageId, Long userId);
     boolean existsByIdAndUserIdAndIsDeletedFalse(Long id, Long userId);
     @Query(value = """

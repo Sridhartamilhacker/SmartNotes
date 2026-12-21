@@ -26,15 +26,14 @@ public class PageService {
 
     public List<PageResponse> findAllRootPagesByUser( @NotNull Long userId){
         validateUser(userId);
-        var pages = pageRepo.findAllByUserIdAndParentIdNullAndIsDeletedFalseOrderBySortOrderAsc(userId);
-        return pages.stream().map(PageResponse::fromEntity).toList();
+        return  pageRepo.findRootPagesByUser(userId);
     }
     public List<PageResponse> findAllChildPages(@NotNull Long userId, @NotNull Long pageId){
         validateUser(userId);
         if (!pageRepo.existsByIdAndUserIdAndIsDeletedFalse(pageId, userId)) {
             throw new PageNotFoundException("Page was not found with ID: " + pageId);
         }
-        var pages = pageRepo.findAllByUserIdAndParentIdAndIsDeletedFalseOrderBySortOrderAsc(userId, pageId);
+        var pages = pageRepo.findAllChildPages(userId, pageId);
         return pages.stream().map(PageResponse::fromEntity).toList();
     }
 

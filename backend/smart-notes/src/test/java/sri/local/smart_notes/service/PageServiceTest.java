@@ -58,15 +58,15 @@ class PageServiceTest {
     @Test
     void findAllRootPagesByUser_returnsPages_whenUserIsValid() {
         Page root = samplePageEntity(10L, 1L, null, "Root Note");
-        when(pageRepo.findAllByUserIdAndParentIdNullAndIsDeletedFalseOrderBySortOrderAsc(1L))
-                .thenReturn(List.of(root));
+        when(pageRepo.findRootPagesByUser(1L))
+                .thenReturn(List.of(PageResponse.fromEntity(root)));
 
         List<PageResponse> actual = pageService.findAllRootPagesByUser(1L);
 
         assertThat(actual).hasSize(1);
         assertThat(actual.getFirst().id()).isEqualTo(10L);
         assertThat(actual.getFirst().title()).isEqualTo("Root Note");
-        verify(pageRepo).findAllByUserIdAndParentIdNullAndIsDeletedFalseOrderBySortOrderAsc(1L);
+        verify(pageRepo).findRootPagesByUser(1L);
     }
 
     @Test
@@ -75,22 +75,22 @@ class PageServiceTest {
                 .isInstanceOf(UserNotFoundException.class)
                 .hasMessageContaining("2");
 
-        verify(pageRepo, never()).findAllByUserIdAndParentIdNullAndIsDeletedFalseOrderBySortOrderAsc(any());
+        verify(pageRepo, never()).findRootPagesByUser(any());
     }
 
     @Test
     void findAllChildPages_returnsChildPages_whenParentExists() {
         Page child = samplePageEntity(11L, 1L, 10L, "Child Note");
         when(pageRepo.existsByIdAndUserIdAndIsDeletedFalse(10L, 1L)).thenReturn(true);
-        when(pageRepo.findAllByUserIdAndParentIdAndIsDeletedFalseOrderBySortOrderAsc(1L, 10L))
-                .thenReturn(List.of(child));
+        when(pageRepo.findAllChildPages(1L, 10L))
+                .thenReturn(List.of(PageResponse.fromEntity(child)));
 
         List<PageResponse> actual = pageService.findAllChildPages(1L, 10L);
 
         assertThat(actual).hasSize(1);
         assertThat(actual.getFirst().id()).isEqualTo(11L);
-        assertThat(actual.getFirst().parent_id()).isEqualTo(10L);
-        verify(pageRepo).findAllByUserIdAndParentIdAndIsDeletedFalseOrderBySortOrderAsc(1L, 10L);
+        assertThat(actual.getFirst().parentId()).isEqualTo(10L);
+        verify(pageRepo).findAllChildPages(1L, 10L);
     }
 
     @Test
@@ -101,7 +101,7 @@ class PageServiceTest {
                 .isInstanceOf(PageNotFoundException.class)
                 .hasMessageContaining("404");
 
-        verify(pageRepo, never()).findAllByUserIdAndParentIdAndIsDeletedFalseOrderBySortOrderAsc(any(), any());
+        verify(pageRepo, never()).findAllChildPages(any(), any());
     }
 
     @Test
@@ -110,7 +110,7 @@ class PageServiceTest {
                 .isInstanceOf(UserNotFoundException.class)
                 .hasMessageContaining("99");
 
-        verify(pageRepo, never()).findAllByUserIdAndParentIdAndIsDeletedFalseOrderBySortOrderAsc(any(), any());
+        verify(pageRepo, never()).findAllChildPages(any(), any());
     }
 
     @Test
@@ -178,7 +178,7 @@ class PageServiceTest {
 
         assertThat(response.id()).isEqualTo(100L);
         assertThat(response.title()).isEqualTo("My Root Page");
-        assertThat(response.parent_id()).isNull();
+        assertThat(response.parentId()).isNull();
         verify(pageRepo, never()).existsByIdAndUserIdAndIsDeletedFalse(any(), any());
         verify(pageRepo).save(any(Page.class));
     }
@@ -193,7 +193,7 @@ class PageServiceTest {
         PageResponse response = pageService.createPage(1L, req);
 
         assertThat(response.id()).isEqualTo(101L);
-        assertThat(response.parent_id()).isEqualTo(10L);
+        assertThat(response.parentId()).isEqualTo(10L);
         verify(pageRepo).existsByIdAndUserIdAndIsDeletedFalse(10L, 1L);
         verify(pageRepo).save(any(Page.class));
     }

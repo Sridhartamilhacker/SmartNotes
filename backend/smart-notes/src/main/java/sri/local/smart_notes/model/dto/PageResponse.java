@@ -6,9 +6,9 @@ import java.time.Instant;
 
 public record PageResponse(
         Long id,
-        Long parent_id,
+        Long parentId,
         String title,
-        int sortOrder,
+        Integer sortOrder,
         String description,
         Instant createdAt,
         Instant updatedAt
