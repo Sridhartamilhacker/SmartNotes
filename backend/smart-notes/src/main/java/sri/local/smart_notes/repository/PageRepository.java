@@ -1,10 +1,13 @@
 package sri.local.smart_notes.repository;
 
+
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import sri.local.smart_notes.model.Page;
+import sri.local.smart_notes.projection.TrashViewProjection;
 
 import java.time.Instant;
 import java.util.List;
@@ -35,5 +38,21 @@ public interface PageRepository extends JpaRepository<Page, Long> {
         WHERE p.id IN :pageId AND p.userId = :userId AND p.isDeleted = false
         """)
     int softDeleteByPageIds( @Param("userId") Long userId, @Param("pageId") List<Long> pageId , @Param("now") Instant deletedAt);
+
+    @Query(value = """
+    select p.id AS id,p.parent_id AS parentId ,p.title AS title ,p.deleted_at AS deletedAt
+    from pages p
+    left join pages parent on parent.id = p.parent_id and parent.user_id = :userId
+    where p.is_deleted = true and (p.parent_id is null OR parent.is_deleted = false)
+    order by p.deleted_at desc
+    """,
+    countQuery = """
+    select COUNT(p.id)
+    from pages p
+    left join pages parent on parent.id = p.parent_id and parent.user_id = :userId
+    where p.is_deleted = true and (p.parent_id is null OR parent.is_deleted = false)
+    """,
+            nativeQuery = true)
+    org.springframework.data.domain.Page<TrashViewProjection> findAllDeletedPages(@Param("userId") Long userId, Pageable pageable);
 }
 

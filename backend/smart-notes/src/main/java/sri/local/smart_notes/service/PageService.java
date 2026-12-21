@@ -2,6 +2,8 @@ package sri.local.smart_notes.service;
 
 import jakarta.validation.constraints.NotNull;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import sri.local.smart_notes.exception.PageNotFoundException;
@@ -9,6 +11,7 @@ import sri.local.smart_notes.exception.UserNotFoundException;
 import sri.local.smart_notes.model.dto.PageCreationRequest;
 import sri.local.smart_notes.model.dto.PageResponse;
 import sri.local.smart_notes.model.dto.PageUpdateRequest;
+import sri.local.smart_notes.model.dto.TrashViewResponse;
 import sri.local.smart_notes.repository.PageRepository;
 
 import java.time.Instant;
@@ -77,6 +80,11 @@ public class PageService {
         }
         int rowsAffected =  pageRepo.softDeleteByPageIds(userId, childPageIds, Instant.now());
         return childPageIds.size() == rowsAffected ? 1 : -1;
+    }
+    public Page<TrashViewResponse> getAllDeletedPages(Long userId, Pageable pageable){
+        validateUser(userId);
+        var deletedPages = pageRepo.findAllDeletedPages(userId,pageable);
+        return deletedPages.map(p -> new TrashViewResponse(p.getId(),p.getParentId(),p.getTitle(),p.getDeletedAt()));
     }
 
     private void validateUser(Long userId){
