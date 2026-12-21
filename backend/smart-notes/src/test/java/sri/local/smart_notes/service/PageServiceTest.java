@@ -5,12 +5,17 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import sri.local.smart_notes.exception.PageNotFoundException;
 import sri.local.smart_notes.exception.UserNotFoundException;
 import sri.local.smart_notes.model.Page;
 import sri.local.smart_notes.model.dto.PageCreationRequest;
 import sri.local.smart_notes.model.dto.PageResponse;
 import sri.local.smart_notes.model.dto.PageUpdateRequest;
+import sri.local.smart_notes.model.dto.TrashViewResponse;
+import sri.local.smart_notes.projection.TrashViewProjection;
 import sri.local.smart_notes.repository.PageRepository;
 
 import java.time.Instant;
@@ -257,5 +262,53 @@ class PageServiceTest {
 
         verify(pageRepo, never()).findChildPageIds(any(), any());
         verify(pageRepo, never()).softDeleteByPageIds(any(), any(), any());
+    }
+
+    @Test
+    void getAllDeletedPages_mapsProjectionsToTrashViewResponses() {
+        Pageable pageable = PageRequest.of(0, 20);
+        Instant deletedAt = Instant.parse("2026-12-21T08:00:00Z");
+        TrashViewProjection projection = new TrashViewProjection() {
+            @Override
+            public Long getId() {
+                return 42L;
+            }
+
+            @Override
+            public Long getParentId() {
+                return 10L;
+            }
+
+            @Override
+            public String getTitle() {
+                return "Deleted Subpage";
+            }
+
+            @Override
+            public Instant getDeletedAt() {
+                return deletedAt;
+            }
+        };
+        when(pageRepo.findAllDeletedPages(1L, pageable))
+                .thenReturn(new PageImpl<>(List.of(projection), pageable, 1));
+
+        org.springframework.data.domain.Page<TrashViewResponse> result =
+                pageService.getAllDeletedPages(1L, pageable);
+
+        assertThat(result.getTotalElements()).isEqualTo(1);
+        assertThat(result.getContent().getFirst())
+                .isEqualTo(new TrashViewResponse(42L, 10L, "Deleted Subpage", deletedAt));
+        verify(pageRepo).findAllDeletedPages(1L, pageable);
+    }
+
+    @Test
+    void getAllDeletedPages_throwsUserNotFound_whenUserIsInvalid() {
+        Pageable pageable = PageRequest.of(0, 20);
+
+        assertThatThrownBy(() -> pageService.getAllDeletedPages(2L, pageable))
+                .isInstanceOf(UserNotFoundException.class)
+                .hasMessageContaining("2");
+
+        verify(pageRepo, never()).findAllDeletedPages(any(), any());
     }
 }

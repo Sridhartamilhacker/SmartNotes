@@ -11,6 +11,7 @@ This file preserves persistent context across all chat sessions for the **SmartN
 - **Concept:** A Notion-style block-based notes workspace featuring nested pages, `/` slash-command editing, Markdown import/export, and an AI assistant (RAG Q&A with citations, note summarization, and hybrid keyword + semantic search).
 - **Purpose:** Personal resume/portfolio project built incrementally over a **14-day MVP plan** (1 user story per day) to showcase Full-Stack + AI Engineering skills.
 - **Working Style:** Move **slowly and deliberately**, one day / one user story at a time.
+- **Communication Language:** Always reply in **Tanglish** (Tamil written using the English alphabet), even when the user types in English. Keep technical terms, code snippets, file paths, and identifiers in English as usual.
 
 ---
 

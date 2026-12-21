@@ -1,12 +1,15 @@
 <script lang="ts">
-  import { ChevronRight, CircleAlert, FolderLock, Plus, RefreshCw } from '@lucide/svelte';
+  import { ChevronRight, CircleAlert, FolderLock, Plus, RefreshCw, Trash2 } from '@lucide/svelte';
   import { workspaceStore } from '../../stores/workspace.svelte';
   import SidebarTreeItem from './SidebarTreeItem.svelte';
+  import TrashPopover from './TrashPopover.svelte';
 
   let closeTimer: ReturnType<typeof setTimeout> | null = null;
+  let asideEl = $state<HTMLElement | null>(null);
 
   const hoverOpen = $derived(workspaceStore.sidebarHoverOpen);
   const privateNotesOpen = $derived(workspaceStore.privateNotesOpen);
+  const trashOpen = $derived(workspaceStore.trashOpen);
 
   function clearCloseTimer() {
     if (closeTimer !== null) {
@@ -22,8 +25,11 @@
 
   function handleAsideLeave() {
     clearCloseTimer();
+    if (workspaceStore.trashOpen) return;
     closeTimer = setTimeout(() => {
-      workspaceStore.setSidebarHoverOpen(false);
+      if (!workspaceStore.trashOpen) {
+        workspaceStore.setSidebarHoverOpen(false);
+      }
     }, 160);
   }
 
@@ -44,6 +50,7 @@
 <!-- JetBrains Islands Floating Sidebar: 68px folded icon rail, 272px Notion-style hover drawer -->
 <div class="sn-sidebar-shell relative z-40 h-full w-[68px] shrink-0">
   <aside
+    bind:this={asideEl}
     id="workspace-sidebar"
     aria-label="Workspace sidebar"
     onmouseenter={handleAsideEnter}
@@ -189,5 +196,34 @@
         {/if}
       </section>
     </nav>
+
+    <!-- Footer: Trash trigger anchored at the bottom of the sidebar -->
+    <div class="shrink-0 border-t border-[var(--sn-island-border)] py-2">
+      <div class={hoverOpen ? 'px-2.5' : 'flex justify-center'}>
+        <button
+          type="button"
+          popovertarget="trash-popover"
+          data-active={trashOpen ? 'true' : undefined}
+          aria-haspopup="dialog"
+          aria-expanded={trashOpen}
+          aria-label={!hoverOpen ? 'Trash' : undefined}
+          title={!hoverOpen ? 'Trash' : undefined}
+          class={[
+            'sn-tree-row gap-2',
+            hoverOpen ? 'px-2.5 py-1.5' : '!w-10 !h-10 justify-center rounded-xl',
+          ].join(' ')}
+        >
+          <Trash2
+            class={`h-4 w-4 shrink-0 ${trashOpen ? 'text-[var(--sn-accent)]' : 'text-[var(--sn-muted)]'}`}
+            aria-hidden="true"
+          />
+          {#if hoverOpen}
+            <span class="truncate text-sm font-medium whitespace-nowrap">Trash</span>
+          {/if}
+        </button>
+      </div>
+    </div>
   </aside>
+
+  <TrashPopover anchorAsideEl={asideEl} />
 </div>

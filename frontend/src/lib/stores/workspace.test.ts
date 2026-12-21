@@ -7,6 +7,7 @@ import type {
   PageResponse,
   PageUpdateRequest,
   TagResponse,
+  TrashPageResponse,
   WorkspaceGateway,
 } from '../api/pages';
 import { createWorkspaceStore } from './workspace.svelte';
@@ -30,6 +31,7 @@ function createInMemoryGateway(): WorkspaceGateway {
   const blocks = new Map<number, BlockResponse[]>();
   const tags: TagResponse[] = [];
   const pageTags = new Map<number, Set<number>>();
+  const trash: TrashPageResponse[] = [];
 
   return {
     async fetchRootPages() {
@@ -68,7 +70,15 @@ function createInMemoryGateway(): WorkspaceGateway {
     },
     async deletePage(pageId: number) {
       const idx = pages.findIndex((p) => p.id === pageId);
-      if (idx >= 0) pages.splice(idx, 1);
+      if (idx >= 0) {
+        const [removed] = pages.splice(idx, 1);
+        trash.unshift({
+          id: removed.id,
+          parentId: removed.parent_id,
+          title: removed.title,
+          deletedAt: '2026-12-21T08:00:00Z',
+        });
+      }
     },
     async createBlock(pageId: number, payload: BlockCreationRequest) {
       const block: BlockResponse = {
@@ -130,6 +140,17 @@ function createInMemoryGateway(): WorkspaceGateway {
         })
         .map((p) => ({ pageId: p.id, title: p.title }));
     },
+    async fetchTrashPages(page = 0, size = 20) {
+      const start = page * size;
+      const content = trash.slice(start, start + size);
+      return {
+        content,
+        totalElements: trash.length,
+        totalPages: Math.max(1, Math.ceil(trash.length / size)),
+        number: page,
+        size,
+      };
+    },
   };
 }
 
@@ -190,5 +211,20 @@ describe('WorkspaceStore (via InMemoryGateway)', () => {
     expect(store.blocks).toEqual([]);
     expect(store.blockActionError).toBe('boom');
     expect(await gateway.fetchPageBlocks(1)).toEqual([]);
+  });
+
+  it('loads trash pages when opened and refreshes after deleting a page', async () => {
+    const store = createWorkspaceStore(createInMemoryGateway());
+    await store.loadRootPages();
+
+    store.setTrashOpen(true);
+    await Promise.resolve();
+    await store.loadTrashPages(0, true);
+    expect(store.trashPages).toEqual([]);
+
+    await store.deletePage(1);
+    await store.loadTrashPages(0, true);
+    expect(store.trashPages.map((p) => p.title)).toEqual(['Root Note']);
+    expect(store.trashTotalElements).toBe(1);
   });
 });

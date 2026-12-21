@@ -7,6 +7,7 @@ import {
   type PageResponse,
   type SearchResponse,
   type TagResponse,
+  type TrashPageResponse,
   type WorkspaceGateway,
 } from '../api/pages';
 
@@ -35,6 +36,15 @@ class WorkspaceStore {
 
   sidebarHoverOpen = $state(false);
   tagSearchOpen = $state(false);
+  trashOpen = $state(false);
+
+  trashPages = $state<TrashPageResponse[]>([]);
+  trashPage = $state(0);
+  trashTotalPages = $state(0);
+  trashTotalElements = $state(0);
+  trashLoaded = $state(false);
+  loadingTrash = $state(false);
+  trashError = $state<string | null>(null);
 
   privateNotesOpen = $state(true);
   rootPages = $state<PageResponse[]>([]);
@@ -77,9 +87,43 @@ class WorkspaceStore {
   private blocksAbortController: AbortController | null = null;
   private childrenAbortController: AbortController | null = null;
   private tagsAbortController: AbortController | null = null;
+  private trashAbortController: AbortController | null = null;
 
   setTagSearchOpen(open: boolean): void {
     this.tagSearchOpen = open;
+  }
+
+  setTrashOpen(open: boolean): void {
+    this.trashOpen = open;
+    if (open && !this.trashLoaded) {
+      void this.loadTrashPages(0);
+    }
+  }
+
+  async loadTrashPages(page = this.trashPage, force = false): Promise<void> {
+    if (this.loadingTrash && !force) return;
+
+    this.trashAbortController?.abort();
+    const controller = new AbortController();
+    this.trashAbortController = controller;
+
+    this.loadingTrash = true;
+    this.trashError = null;
+    try {
+      const result = await this.gateway.fetchTrashPages(page, 20, DEFAULT_USER_ID, controller.signal);
+      this.trashPages = result.content;
+      this.trashPage = result.number;
+      this.trashTotalPages = result.totalPages;
+      this.trashTotalElements = result.totalElements;
+      this.trashLoaded = true;
+    } catch (err) {
+      if (isAbortError(err)) return;
+      this.trashError = err instanceof Error ? err.message : 'Unable to load trash';
+    } finally {
+      if (this.trashAbortController === controller) {
+        this.loadingTrash = false;
+      }
+    }
   }
 
   async searchPagesByTag(query: string, signal?: AbortSignal): Promise<SearchResponse[]> {
@@ -584,6 +628,11 @@ class WorkspaceStore {
         this.breadcrumbs.some((b) => removedIds.has(b.id))
       ) {
         this.closePage();
+      }
+
+      this.trashLoaded = false;
+      if (this.trashOpen) {
+        void this.loadTrashPages(0, true);
       }
     } catch (err) {
       this.pageActionError = err instanceof Error ? err.message : 'Unable to delete page';

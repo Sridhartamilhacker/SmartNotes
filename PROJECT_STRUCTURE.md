@@ -63,8 +63,8 @@
 - `db/migration/V2__AddingDeleteAtColumn.sql` — Adds `deleted_at` column and live-record indexes to `pages` and `blocks`.
 
 ### Tests (`src/test/java/sri/local/smart_notes/`)
-- `controller/HealthControllerTest.java`, `controller/PageControllerTest.java`, `controller/TagControllerTest.java` & `controller/SearchControllerTest.java` — `@WebMvcTest` controller & `ProblemDetail` error tests.
-- `service/PageServiceTest.java`, `service/BlockServiceTest.java`, `service/TagServiceTest.java` & `service/SearchServiceTest.java` — Mockito unit tests for service methods and failure paths.
+  - `controller/HealthControllerTest.java`, `controller/PageControllerTest.java`, `controller/TagControllerTest.java`, `controller/SearchControllerTest.java` & `controller/TrashControllerTest.java` — `@WebMvcTest` controller & `ProblemDetail` error tests.
+  - `service/PageServiceTest.java`, `service/BlockServiceTest.java`, `service/TagServiceTest.java` & `service/SearchServiceTest.java` — Mockito unit tests for service methods and failure paths.
 
 ---
 
@@ -91,8 +91,9 @@
 
 ### Components (`frontend/src/lib/components/`)
 - `sidebar/`
-  - `Sidebar.svelte` — `68px` folded rail (`S` logo + `Private Notes` icon) expanding to `272px` hover drawer with `+` (new root page) & refresh actions and the recursive page tree.
+  - `Sidebar.svelte` — `68px` folded rail (`S` logo + `Private Notes` icon + bottom `Trash` icon) expanding to `272px` hover drawer with `+` (new root page) & refresh actions, the recursive page tree, and bottom `Trash` popover trigger.
   - `SidebarTreeItem.svelte` — Recursive lazy-expanding tree node with leading emoji (or `FileText`), title, and hover `+` (add subpage) & trash (delete page) actions.
+  - `TrashPopover.svelte` — Compact top-layer `popover="auto"` anchored beside the sidebar bottom listing soft-deleted trash-root pages (`GET /api/{userId}/trash`) with pagination and a per-row `...` menu (`Restore` option ready to connect to backend restore endpoint).
 - `pages/`
   - `PageView.svelte` — Document editor with clickable emoji icon, `<InlineTextField />` title & description, `<PageTags />`, dynamic viewport/scroll-filled empty ghost-block slots, and bottom collapsible `Pages` sub-page list.
   - `EmptyHomeQuote.svelte` — Empty-state home screen showing an educational/motivational quote, `New page`, and `New quote` actions.

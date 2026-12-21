@@ -43,14 +43,14 @@ public interface PageRepository extends JpaRepository<Page, Long> {
     select p.id AS id,p.parent_id AS parentId ,p.title AS title ,p.deleted_at AS deletedAt
     from pages p
     left join pages parent on parent.id = p.parent_id and parent.user_id = :userId
-    where p.is_deleted = true and (p.parent_id is null OR parent.is_deleted = false)
+    where p.user_id = :userId AND p.is_deleted = true and (p.parent_id is null OR parent.is_deleted = false)
     order by p.deleted_at desc
     """,
     countQuery = """
     select COUNT(p.id)
     from pages p
     left join pages parent on parent.id = p.parent_id and parent.user_id = :userId
-    where p.is_deleted = true and (p.parent_id is null OR parent.is_deleted = false)
+    where p.user_id = :userId AND p.is_deleted = true and (p.parent_id is null OR parent.is_deleted = false)
     """,
             nativeQuery = true)
     org.springframework.data.domain.Page<TrashViewProjection> findAllDeletedPages(@Param("userId") Long userId, Pageable pageable);

@@ -20,6 +20,21 @@ export interface SearchResponse {
   title: string;
 }
 
+export interface TrashPageResponse {
+  id: number;
+  parentId: number | null;
+  title: string;
+  deletedAt: string;
+}
+
+export interface SpringPage<T> {
+  content: T[];
+  totalElements: number;
+  totalPages: number;
+  number: number;
+  size: number;
+}
+
 export interface BlockResponse {
   id: number;
   parentBlockId: number | null;
@@ -309,6 +324,27 @@ export async function searchPagesByTag(
   return data.content ?? [];
 }
 
+/** GET /api/{userId}/trash?page=...&size=... — loads top-level soft-deleted pages. */
+export async function fetchTrashPages(
+  page = 0,
+  size = 20,
+  userId: number = DEFAULT_USER_ID,
+  signal?: AbortSignal,
+): Promise<SpringPage<TrashPageResponse>> {
+  const params = new URLSearchParams({ page: String(page), size: String(size) });
+  const data = await requestJson<Partial<SpringPage<TrashPageResponse>>>(
+    `/api/${userId}/trash?${params.toString()}`,
+    { signal },
+  );
+  return {
+    content: data.content ?? [],
+    totalElements: data.totalElements ?? 0,
+    totalPages: data.totalPages ?? 0,
+    number: data.number ?? page,
+    size: data.size ?? size,
+  };
+}
+
 /**
  * Transport seam for workspace data operations (HTTP in production, in-memory in tests).
  */
@@ -328,6 +364,12 @@ export interface WorkspaceGateway {
   fetchPageTags(pageId: number, userId?: number, signal?: AbortSignal): Promise<TagResponse[]>;
   detachTagFromPage(pageId: number, tagId: number, userId?: number): Promise<void>;
   searchPagesByTag(query: string, userId?: number, signal?: AbortSignal): Promise<SearchResponse[]>;
+  fetchTrashPages(
+    page?: number,
+    size?: number,
+    userId?: number,
+    signal?: AbortSignal,
+  ): Promise<SpringPage<TrashPageResponse>>;
 }
 
 export const httpWorkspaceGateway: WorkspaceGateway = {
@@ -346,4 +388,5 @@ export const httpWorkspaceGateway: WorkspaceGateway = {
   fetchPageTags,
   detachTagFromPage,
   searchPagesByTag,
+  fetchTrashPages,
 };
