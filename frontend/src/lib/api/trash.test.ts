@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fetchTrashPages } from './pages';
+import { fetchTrashPages, restoreTrashPage } from './pages';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -45,5 +45,21 @@ describe('fetchTrashPages', () => {
       number: 0,
       size: 20,
     });
+  });
+});
+
+describe('restoreTrashPage', () => {
+  it('calls POST /api/{userId}/trash/{pageId}', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true });
+    vi.stubGlobal('fetch', fetchMock);
+
+    await restoreTrashPage(12, 1);
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/1/trash/12',
+      expect.objectContaining({
+        method: 'POST',
+        headers: expect.any(Object),
+      }),
+    );
   });
 });

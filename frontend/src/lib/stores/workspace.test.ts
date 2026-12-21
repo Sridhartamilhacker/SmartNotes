@@ -20,7 +20,7 @@ function createInMemoryGateway(): WorkspaceGateway {
   const pages: PageResponse[] = [
     {
       id: 1,
-      parent_id: null,
+      parentId: null,
       title: 'Root Note',
       sortOrder: 0,
       description: null,
@@ -35,10 +35,10 @@ function createInMemoryGateway(): WorkspaceGateway {
 
   return {
     async fetchRootPages() {
-      return pages.filter((p) => p.parent_id === null);
+      return pages.filter((p) => p.parentId === null);
     },
     async fetchChildPages(pageId: number) {
-      return pages.filter((p) => p.parent_id === pageId);
+      return pages.filter((p) => p.parentId === pageId);
     },
     async fetchPageBlocks(pageId: number) {
       return [...(blocks.get(pageId) ?? [])];
@@ -46,7 +46,7 @@ function createInMemoryGateway(): WorkspaceGateway {
     async createPage(payload: PageCreationRequest) {
       const page: PageResponse = {
         id: nextPageId++,
-        parent_id: payload.parentId ?? null,
+        parentId: payload.parentId ?? null,
         title: payload.title,
         sortOrder: payload.sortOrder ?? 0,
         description: payload.description ?? null,
@@ -74,7 +74,7 @@ function createInMemoryGateway(): WorkspaceGateway {
         const [removed] = pages.splice(idx, 1);
         trash.unshift({
           id: removed.id,
-          parentId: removed.parent_id,
+          parentId: removed.parentId,
           title: removed.title,
           deletedAt: '2026-12-21T08:00:00Z',
         });
@@ -151,6 +151,21 @@ function createInMemoryGateway(): WorkspaceGateway {
         size,
       };
     },
+    async restoreTrashPage(pageId: number) {
+      const idx = trash.findIndex((t) => t.id === pageId);
+      if (idx >= 0) {
+        const [item] = trash.splice(idx, 1);
+        pages.push({
+          id: item.id,
+          parentId: item.parentId,
+          title: item.title,
+          sortOrder: pages.length,
+          description: null,
+          createdAt: '2026-12-18T00:00:00Z',
+          updatedAt: '2026-12-21T08:05:00Z',
+        });
+      }
+    },
   };
 }
 
@@ -213,7 +228,7 @@ describe('WorkspaceStore (via InMemoryGateway)', () => {
     expect(await gateway.fetchPageBlocks(1)).toEqual([]);
   });
 
-  it('loads trash pages when opened and refreshes after deleting a page', async () => {
+  it('loads trash pages, deletes a page into trash, and restores it back to root pages', async () => {
     const store = createWorkspaceStore(createInMemoryGateway());
     await store.loadRootPages();
 
@@ -224,7 +239,13 @@ describe('WorkspaceStore (via InMemoryGateway)', () => {
 
     await store.deletePage(1);
     await store.loadTrashPages(0, true);
+    expect(store.rootPages).toEqual([]);
     expect(store.trashPages.map((p) => p.title)).toEqual(['Root Note']);
     expect(store.trashTotalElements).toBe(1);
+
+    const restored = await store.restoreTrashPage(store.trashPages[0]);
+    expect(restored).toBe(true);
+    expect(store.trashPages).toEqual([]);
+    expect(store.rootPages.map((p) => p.title)).toEqual(['Root Note']);
   });
 });

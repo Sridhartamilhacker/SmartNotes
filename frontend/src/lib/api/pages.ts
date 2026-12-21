@@ -2,7 +2,7 @@ export type BlockType = 'H1' | 'H2' | 'H3' | 'H4' | 'H5' | 'IMAGE' | 'CODE' | 'T
 
 export interface PageResponse {
   id: number;
-  parent_id: number | null;
+  parentId: number | null;
   title: string;
   sortOrder: number;
   description: string | null;
@@ -345,6 +345,16 @@ export async function fetchTrashPages(
   };
 }
 
+/** POST /api/{userId}/trash/{pageId} — restores a soft-deleted page and its deleted descendants. */
+export async function restoreTrashPage(
+  pageId: number,
+  userId: number = DEFAULT_USER_ID,
+): Promise<void> {
+  return requestVoid(`/api/${userId}/trash/${pageId}`, {
+    method: 'POST',
+  });
+}
+
 /**
  * Transport seam for workspace data operations (HTTP in production, in-memory in tests).
  */
@@ -370,6 +380,7 @@ export interface WorkspaceGateway {
     userId?: number,
     signal?: AbortSignal,
   ): Promise<SpringPage<TrashPageResponse>>;
+  restoreTrashPage(pageId: number, userId?: number): Promise<void>;
 }
 
 export const httpWorkspaceGateway: WorkspaceGateway = {
@@ -389,4 +400,5 @@ export const httpWorkspaceGateway: WorkspaceGateway = {
   detachTagFromPage,
   searchPagesByTag,
   fetchTrashPages,
+  restoreTrashPage,
 };

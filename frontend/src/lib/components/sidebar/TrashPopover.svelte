@@ -1,10 +1,11 @@
 <script lang="ts">
   import {
+    CheckCircle2,
     ChevronLeft,
     ChevronRight,
     CircleAlert,
     FileText,
-    Info,
+    LoaderCircle,
     MoreHorizontal,
     RefreshCw,
     RotateCcw,
@@ -34,15 +35,16 @@
   const trashOpen = $derived(workspaceStore.trashOpen);
   const trashPages = $derived(workspaceStore.trashPages);
   const loading = $derived(workspaceStore.loadingTrash);
+  const restoringPageId = $derived(workspaceStore.restoringPageId);
   const error = $derived(workspaceStore.trashError);
   const page = $derived(workspaceStore.trashPage);
   const totalPages = $derived(workspaceStore.trashTotalPages);
   const totalElements = $derived(workspaceStore.trashTotalElements);
 
   function positionPopover() {
-    const gap = 10;
+    const gap = 12;
     const viewportMargin = 12;
-    const panelWidth = Math.min(340, window.innerWidth - 88);
+    const panelWidth = Math.min(368, window.innerWidth - 88);
     if (anchorAsideEl) {
       const rect = anchorAsideEl.getBoundingClientRect();
       popoverLeft = Math.max(viewportMargin, Math.min(rect.right + gap, window.innerWidth - panelWidth - viewportMargin));
@@ -83,20 +85,33 @@
       return;
     }
     const button = event.currentTarget as HTMLElement;
+    const popoverRect = popoverEl?.getBoundingClientRect();
     const rect = button.getBoundingClientRect();
     const menuWidth = 148;
-    const menuHeight = 44;
-    menuLeft = Math.max(8, Math.min(rect.right - menuWidth, window.innerWidth - menuWidth - 8));
-    const spaceBelow = window.innerHeight - rect.bottom;
-    menuTop = spaceBelow < menuHeight + 12 ? rect.top - menuHeight - 6 : rect.bottom + 6;
+    const menuHeight = 42;
+    if (popoverRect) {
+      menuLeft = Math.max(8, Math.min(rect.right - popoverRect.left - menuWidth, popoverRect.width - menuWidth - 8));
+      const spaceBelow = popoverRect.bottom - rect.bottom;
+      menuTop =
+        spaceBelow < menuHeight + 12
+          ? Math.max(8, rect.top - popoverRect.top - menuHeight - 6)
+          : rect.bottom - popoverRect.top + 6;
+    } else {
+      menuLeft = 8;
+      menuTop = 48;
+    }
     openMenuPage = item;
   }
 
-  function handleRestoreClick(item: TrashPageResponse) {
+  async function handleRestoreClick(item: TrashPageResponse) {
     const { text } = parsePageTitle(item.title);
     const label = text || 'Untitled';
     closeRowMenu();
-    restoreNotice = `Restore for "${label}" is ready in UI — connect the backend restore endpoint to enable it.`;
+    restoreNotice = null;
+    const restored = await workspaceStore.restoreTrashPage(item);
+    if (restored) {
+      restoreNotice = `Restored "${label}".`;
+    }
   }
 
   function formatDeletedAt(iso: string): string {
@@ -203,7 +218,7 @@
       role="status"
       class="mx-2.5 mt-2 flex items-start gap-2 rounded-xl bg-[var(--sn-chip-bg)] px-2.5 py-2 text-xs text-[var(--sn-ink)]"
     >
-      <Info class="h-3.5 w-3.5 shrink-0 mt-0.5 text-[var(--sn-muted)]" aria-hidden="true" />
+      <CheckCircle2 class="h-3.5 w-3.5 shrink-0 mt-0.5 text-[var(--sn-success)]" aria-hidden="true" />
       <span class="flex-1 leading-relaxed">{restoreNotice}</span>
       <button
         type="button"
@@ -271,7 +286,7 @@
                   {parsed.text || 'Untitled'}
                 </span>
                 {#if item.parentId !== null}
-                  <span class="shrink-0 rounded-full bg-[var(--sn-chip-bg)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--sn-muted)]">
+                  <span class="shrink-0 rounded-full border border-[var(--sn-island-border)] bg-[var(--sn-chip-bg)] px-1.5 py-0.5 text-[10px] font-medium leading-none text-[var(--sn-muted)]">
                     Sub-page
                   </span>
                 {/if}
@@ -286,14 +301,19 @@
             <button
               type="button"
               data-sn-trash-menu-trigger
+              disabled={restoringPageId !== null}
               onclick={(event) => toggleRowMenu(item, event)}
               aria-label={`Actions for ${parsed.text || 'Untitled'}`}
               aria-haspopup="menu"
               aria-expanded={openMenuPage?.id === item.id}
-              title="More actions"
+              title={restoringPageId === item.id ? 'Restoring...' : 'More actions'}
               class="sn-btn sn-btn-ghost !min-h-7 !min-w-7 !p-1 shrink-0"
             >
-              <MoreHorizontal class="h-4 w-4" aria-hidden="true" />
+              {#if restoringPageId === item.id}
+                <LoaderCircle class="h-4 w-4 animate-spin" aria-hidden="true" />
+              {:else}
+                <MoreHorizontal class="h-4 w-4" aria-hidden="true" />
+              {/if}
             </button>
           </li>
         {/each}
@@ -336,7 +356,7 @@
     </div>
   {/if}
 
-  <!-- Row Three-Dot Action Menu -->
+  <!-- Row Three-Dot Action Menu (positioned relative to popover to avoid translate/overflow clipping) -->
   {#if openMenuPage}
     <div
       data-sn-trash-menu
@@ -344,15 +364,16 @@
       aria-label={`Actions for ${parsePageTitle(openMenuPage.title).text || 'Untitled'}`}
       style:top={`${menuTop}px`}
       style:left={`${menuLeft}px`}
-      class="sn-island fixed z-50 w-[148px] bg-[var(--sn-elevated)] p-1"
+      class="sn-trash-row-menu absolute z-50 w-[148px] rounded-xl bg-[var(--sn-elevated)] p-1"
     >
       <button
         type="button"
         role="menuitem"
-        onclick={() => openMenuPage && handleRestoreClick(openMenuPage)}
-        class="sn-tree-row gap-2 px-2.5 py-1.5 !text-xs"
+        disabled={restoringPageId !== null}
+        onclick={() => openMenuPage && void handleRestoreClick(openMenuPage)}
+        class="sn-tree-row gap-2 px-2.5 py-1.5 !text-xs group disabled:opacity-50"
       >
-        <RotateCcw class="h-3.5 w-3.5 shrink-0 text-[var(--sn-muted)]" aria-hidden="true" />
+        <RotateCcw class="h-3.5 w-3.5 shrink-0 text-[var(--sn-muted)] group-hover:text-[var(--sn-success)] transition-colors" aria-hidden="true" />
         <span>Restore</span>
       </button>
     </div>

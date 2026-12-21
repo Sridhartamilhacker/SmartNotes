@@ -395,10 +395,17 @@ emoji-picker.sn-emoji-picker {
   inset: auto;
   margin: 0;
   padding: 0;
-  inline-size: min(21.25rem, calc(100vw - 5.5rem));
+  inline-size: min(23rem, calc(100vw - 5.5rem));
   color: var(--sn-ink);
   background-color: var(--sn-elevated);
-  overflow: hidden;
+  border-color: color-mix(in oklab, var(--sn-border) 55%, var(--sn-island-border));
+  box-shadow: 0 18px 40px rgb(0 0 0 / 0.28), 0 4px 12px rgb(0 0 0 / 0.16);
+  overflow: visible;
+}
+
+.sn-trash-row-menu {
+  border: 1px solid color-mix(in oklab, var(--sn-border) 65%, transparent);
+  box-shadow: 0 12px 28px rgb(0 0 0 / 0.32), 0 2px 6px rgb(0 0 0 / 0.18);
 }
 
 @media (prefers-reduced-motion: no-preference) {

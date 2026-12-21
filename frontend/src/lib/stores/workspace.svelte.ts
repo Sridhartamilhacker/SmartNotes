@@ -44,6 +44,7 @@ class WorkspaceStore {
   trashTotalElements = $state(0);
   trashLoaded = $state(false);
   loadingTrash = $state(false);
+  restoringPageId = $state<number | null>(null);
   trashError = $state<string | null>(null);
 
   privateNotesOpen = $state(true);
@@ -123,6 +124,48 @@ class WorkspaceStore {
       if (this.trashAbortController === controller) {
         this.loadingTrash = false;
       }
+    }
+  }
+
+  async restoreTrashPage(item: TrashPageResponse): Promise<boolean> {
+    if (this.restoringPageId !== null) return false;
+
+    this.restoringPageId = item.id;
+    this.trashError = null;
+    try {
+      await this.gateway.restoreTrashPage(item.id, DEFAULT_USER_ID);
+
+      const nextPage =
+        this.trashPages.length <= 1 && this.trashPage > 0 ? this.trashPage - 1 : this.trashPage;
+      await this.loadTrashPages(nextPage, true);
+
+      if (item.parentId === null) {
+        await this.loadRootPages(true);
+      } else {
+        const parentNode = this.nodeStates[item.parentId];
+        if (parentNode?.loaded) {
+          const children = await this.gateway.fetchChildPages(item.parentId, DEFAULT_USER_ID);
+          this.nodeStates = {
+            ...this.nodeStates,
+            [item.parentId]: {
+              ...parentNode,
+              children,
+              loaded: true,
+              loading: false,
+              error: null,
+            },
+          };
+        }
+        if (this.selectedPage?.id === item.parentId && this.childPagesLoaded) {
+          await this.loadChildPagesForPage(item.parentId, true);
+        }
+      }
+      return true;
+    } catch (err) {
+      this.trashError = err instanceof Error ? err.message : 'Unable to restore page';
+      return false;
+    } finally {
+      this.restoringPageId = null;
     }
   }
 
@@ -381,7 +424,7 @@ class WorkspaceStore {
 
   selectPage(page: PageResponse): void {
     const trail =
-      page.parent_id !== null ? [...this.buildTrailForParent(page.parent_id), page] : [page];
+      page.parentId !== null ? [...this.buildTrailForParent(page.parentId), page] : [page];
     this.openPage(page, trail);
   }
 
@@ -390,7 +433,7 @@ class WorkspaceStore {
     this.selectPage(
       existing ?? {
         id: pageId,
-        parent_id: null,
+        parentId: null,
         title,
         sortOrder: 0,
         description: null,
@@ -527,7 +570,7 @@ class WorkspaceStore {
     while (current && !seen.has(current.id)) {
       seen.add(current.id);
       chain.unshift(current);
-      current = current.parent_id !== null ? this.findPageById(current.parent_id) : null;
+      current = current.parentId !== null ? this.findPageById(current.parentId) : null;
     }
     return chain;
   }
