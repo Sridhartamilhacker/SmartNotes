@@ -75,7 +75,7 @@ Update this checklist as each day's user story is completed:
 
 - [x] **Pre-Work:** PRD (`PRD.md`), Tech Stack Lock, System Design & DB Schema (`SYSTEM_DESIGN.md`), `backend/` & `frontend/` folders, `GEMINI.md`
 - [x] **Day 1:** Project Foundation & Health Check (`GET /api/health`, Svelte 5 + Tailwind shell)
-- [ ] **Day 2:** Private Notes & Nested Page Tree Management (create, rename, nest, soft-delete/restore)
+- [x] **Day 2:** Private Notes & Nested Page Tree Management (create, rename, nest, soft-delete, trash view & restore)
 - [ ] **Day 3:** Page Header (`title`, `description`), Cover/Icon & Breadcrumb Navigation
 - [ ] **Day 4:** Block-Based Rich Text Editor (8+ core block types, `parent_block_id`, JS `sort_order`)
 - [ ] **Day 5:** Slash Command Menu (`/`) & Markdown Shortcuts

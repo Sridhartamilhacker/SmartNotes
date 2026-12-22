@@ -33,6 +33,9 @@
     - `POST /api/{userId}/pages/{pageId}/blocks` → `201 Created` (`Location` header + `BlockResponse`)
     - `PATCH /api/{userId}/pages/{pageId}/blocks/{blockId}` → `200 OK` (`BlockResponse`)
     - `DELETE /api/{userId}/pages/{pageId}/blocks/{blockId}` → `204 No Content` (cascading soft-delete)
+  - `TrashController.java` — `/api/{userId}/trash` endpoints:
+    - `GET /api/{userId}/trash?page={page}&size={size}` → `Page<TrashViewResponse>` (top-level soft-deleted trash-root pages, ordered by `deleted_at DESC`)
+    - `POST /api/{userId}/trash/{pageId}` → `204 No Content` (restores soft-deleted page and its deleted descendants)
 - `model/`
   - `Page.java` — Entity mapped to `pages` (`id`, `userId`, `parentId`, `title`, `description`, `sortOrder`, `isDeleted`, `createdAt`, `updatedAt`, `deletedAt`).
   - `Block.java` — Entity mapped to `blocks` (`id`, `pageId`, `parentBlockId`, `type`, `content`, `sortOrder`, `isDeleted`, `createdAt`, `updatedAt`, `deletedAt`).
@@ -45,11 +48,14 @@
     - `BlockResponse.java` — Record (`id`, `parentBlockId`, `type`, `content`, `sortOrder`, `createdAt`, `updatedAt`) with `fromEntity(Block)`.
     - `BlockCreationRequest.java` — Record (`parentId`, `type`, `content`, `sortOrder`) with `toEntity(pageId)`.
     - `BlockUpdateRequest.java` — Record (`type`, `content`, `parentBlockId`, `sortOrder`) for partial `PATCH` updates.
+    - `TrashViewResponse.java` — Record (`id`, `parentId`, `title`, `deletedAt`) for Trash list responses.
+- `projection/`
+  - `TrashViewProjection.java` — Native query projection (`getId`, `getParentId`, `getTitle`, `getDeletedAt`).
 - `repository/`
-  - `PageRepository.java` — JPQL `PageResponse` queries, `findByIdAndUserIdAndIsDeletedFalse`, `existsByIdAndUserIdAndIsDeletedFalse`, recursive CTE `findChildPageIds`, and `softDeleteByPageIds`.
+  - `PageRepository.java` — JPQL `PageResponse` projections (`findRootPagesByUser`, `findAllChildPages`), `findByIdAndUserIdAndIsDeletedFalse`, `existsByIdAndUserIdAndIsDeletedFalse`, recursive CTEs (`findChildPageIds`, `findDeletedChildPageIds`), bulk `@Modifying` updates (`softDeleteByPageIds`, `restoreSoftDeletedPages`), and native `findAllDeletedPages` trash-root query.
   - `BlockRepository.java` — `findAllByPageId`, `findByIdAndPageIdAndIsDeletedFalse`, `existsByIdAndPageIdAndIsDeletedFalse`, recursive CTE `findAllChildBlockId`, and `softDeleteByBlockIds`.
 - `service/`
-  - `PageService.java` — `findAllRootPagesByUser`, `findAllChildPages`, `createPage`, `updatePageTitle`, `softDeletePage` (with `validateUser(userId)`).
+  - `PageService.java` — `findAllRootPagesByUser`, `findAllChildPages`, `createPage`, `updatePageTitle`, `softDeletePage`, `getAllDeletedPages`, `restoreSoftDeletedPages` (with `validateUser(userId)`).
   - `BlockService.java` — `findAllBlocksByPage`, `createBlock`, `updateBlock`, `deleteBlocks` (scoped by `userId` & `pageId`).
 - `exception/`
   - `GlobalExceptionHandler.java` — `@RestControllerAdvice` returning RFC 9457 `ProblemDetail` for `404`, `400` validation/type errors, and `500` catch-all.
