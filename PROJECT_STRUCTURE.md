@@ -36,6 +36,9 @@
   - `TrashController.java` — `/api/{userId}/trash` endpoints:
     - `GET /api/{userId}/trash?page={page}&size={size}` → `Page<TrashViewResponse>` (top-level soft-deleted trash-root pages, ordered by `deleted_at DESC`)
     - `POST /api/{userId}/trash/{pageId}` → `204 No Content` (restores soft-deleted page and its deleted descendants)
+  - `SearchController.java` — `/api/{userId}/search/` endpoints:
+    - `GET /api/{userId}/search/?query={query}&page={page}&size={size}` → `Page<SearchResponse>` (tag name search)
+    - `GET /api/{userId}/search/keyword?query={query}&mode=keyword&limit={limit}` → `List<PageSearchResponse>` (MariaDB `FULLTEXT` keyword search across `pages` and `blocks`, deduplicated by `pageId`)
 - `model/`
   - `Page.java` — Entity mapped to `pages` (`id`, `userId`, `parentId`, `title`, `description`, `sortOrder`, `isDeleted`, `createdAt`, `updatedAt`, `deletedAt`).
   - `Block.java` — Entity mapped to `blocks` (`id`, `pageId`, `parentBlockId`, `type`, `content`, `sortOrder`, `isDeleted`, `createdAt`, `updatedAt`, `deletedAt`).
@@ -49,10 +52,12 @@
     - `BlockCreationRequest.java` — Record (`parentId`, `type`, `content`, `sortOrder`) with `toEntity(pageId)`.
     - `BlockUpdateRequest.java` — Record (`type`, `content`, `parentBlockId`, `sortOrder`) for partial `PATCH` updates.
     - `TrashViewResponse.java` — Record (`id`, `parentId`, `title`, `deletedAt`) for Trash list responses.
-- `projection/`
-  - `TrashViewProjection.java` — Native query projection (`getId`, `getParentId`, `getTitle`, `getDeletedAt`).
+    - `PageSearchResponse.java` — Record (`pageId`, `title`, `blockId`, `matchType`, `snippet`, `score`) for full-text keyword search responses.
+  - `projection/`
+    - `TrashViewProjection.java` — Native query projection (`getId`, `getParentId`, `getTitle`, `getDeletedAt`).
+    - `PageSearchProjection.java` — Native query projection (`getPageId`, `getTitle`, `getBlockId`, `getMatchType`, `getSnippet`, `getScore`).
 - `repository/`
-  - `PageRepository.java` — JPQL `PageResponse` projections (`findRootPagesByUser`, `findAllChildPages`), `findByIdAndUserIdAndIsDeletedFalse`, `existsByIdAndUserIdAndIsDeletedFalse`, recursive CTEs (`findChildPageIds`, `findDeletedChildPageIds`), bulk `@Modifying` updates (`softDeleteByPageIds`, `restoreSoftDeletedPages`), and native `findAllDeletedPages` trash-root query.
+  - `PageRepository.java` — JPQL `PageResponse` projections (`findRootPagesByUser`, `findAllChildPages`), `findByIdAndUserIdAndIsDeletedFalse`, `existsByIdAndUserIdAndIsDeletedFalse`, recursive CTEs (`findChildPageIds`, `findDeletedChildPageIds`), bulk `@Modifying` updates (`softDeleteByPageIds`, `restoreSoftDeletedPages`), native `findAllDeletedPages` trash-root query, and native `searchPages` `FULLTEXT` + `UNION ALL` + `ROW_NUMBER()` keyword search query.
   - `BlockRepository.java` — `findAllByPageId`, `findByIdAndPageIdAndIsDeletedFalse`, `existsByIdAndPageIdAndIsDeletedFalse`, recursive CTE `findAllChildBlockId`, and `softDeleteByBlockIds`.
 - `service/`
   - `PageService.java` — `findAllRootPagesByUser`, `findAllChildPages`, `createPage`, `updatePageTitle`, `softDeletePage`, `getAllDeletedPages`, `restoreSoftDeletedPages` (with `validateUser(userId)`).
@@ -67,6 +72,8 @@
 - `application.yaml` — MariaDB + HikariCP + Flyway + Hibernate `ddl-auto: validate` config.
 - `db/migration/V1__InitialSchema.sql` — Creates `pages` and `blocks` tables (`utf8mb4_unicode_ci`).
 - `db/migration/V2__AddingDeleteAtColumn.sql` — Adds `deleted_at` column and live-record indexes to `pages` and `blocks`.
+- `db/migration/V3__AddingTagTable.sql` — Creates `tags` and `page_tags` tables.
+- `db/migration/V4__AddingInvertedIndexForFulltextSearch.sql` — Adds `FULLTEXT` indexes on `pages(title, description)` and `blocks(content)`.
 
 ### Tests (`src/test/java/sri/local/smart_notes/`)
   - `controller/HealthControllerTest.java`, `controller/PageControllerTest.java`, `controller/TagControllerTest.java`, `controller/SearchControllerTest.java` & `controller/TrashControllerTest.java` — `@WebMvcTest` controller & `ProblemDetail` error tests.
@@ -94,6 +101,7 @@
 - `utils/codeHighlight.ts` — `highlightCode()` zero-dependency syntax tokenizer for `CODE` blocks (`typescript`, `javascript`, `java`, `python`, `sql`, `bash`, `json`, `html`, `css`, `yaml`).
 - `utils/markdownBlocks.ts` — `parseMarkdownToBlocks()` (splits pasted multi-line Markdown / AI responses into `H1`–`H5`, `CODE`, `IMAGE`, and `TEXT` blocks).
 - `utils/slashCommand.ts` — GitBook/Notion `/` slash-command definitions, query detection, filtering, and token stripping.
+- `utils/searchHighlight.ts` — `splitHighlightSegments()` & `buildHighlightedSnippet()` (safe declarative snippet centering & keyword highlighting).
 
 ### Components (`frontend/src/lib/components/`)
 - `sidebar/`
@@ -103,6 +111,7 @@
 - `pages/`
   - `PageView.svelte` — Document editor with clickable emoji icon, `<InlineTextField />` title & description, `<PageTags />`, dynamic viewport/scroll-filled empty ghost-block slots, and bottom collapsible `Pages` sub-page list.
   - `EmptyHomeQuote.svelte` — Empty-state home screen showing an educational/motivational quote, `New page`, and `New quote` actions.
+  - `QuickSearchModal.svelte` — Global `Cmd/Ctrl + K` native `<dialog>` quick switcher calling `GET /api/{userId}/search/keyword` with `250ms` debounce, highlighted title/snippet previews, keyboard navigation, and jump-to-block highlighting.
   - `TagSearchModal.svelte` — Double-press `Shift` tag search modal with 1-second debounce, keyboard navigation, and direct page jump.
   - `InlineTextField.svelte` — Reusable inline click-to-edit text field (`Enter` to commit, `Escape` to cancel).
   - `PageTags.svelte` — Lazy-loaded page tag chips with inline search/create/attach/detach tag picker popover.

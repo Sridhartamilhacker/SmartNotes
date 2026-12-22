@@ -20,6 +20,15 @@ export interface SearchResponse {
   title: string;
 }
 
+export interface PageSearchResult {
+  pageId: number;
+  title: string;
+  blockId: number | null;
+  matchType: 'PAGE' | 'BLOCK' | string;
+  snippet: string;
+  score: number;
+}
+
 export interface TrashPageResponse {
   id: number;
   parentId: number | null;
@@ -324,6 +333,25 @@ export async function searchPagesByTag(
   return data.content ?? [];
 }
 
+/** GET /api/{userId}/search/keyword?query=...&mode=keyword&limit=... — full-text keyword search across pages and blocks. */
+export async function searchPagesByKeyword(
+  query: string,
+  limit = 10,
+  userId: number = DEFAULT_USER_ID,
+  signal?: AbortSignal,
+): Promise<PageSearchResult[]> {
+  const safeLimit = Math.min(Math.max(Math.trunc(limit), 10), 20);
+  const params = new URLSearchParams({
+    query,
+    mode: 'keyword',
+    limit: String(safeLimit),
+  });
+  return requestJson<PageSearchResult[]>(
+    `/api/${userId}/search/keyword?${params.toString()}`,
+    { signal },
+  );
+}
+
 /** GET /api/{userId}/trash?page=...&size=... — loads top-level soft-deleted pages. */
 export async function fetchTrashPages(
   page = 0,
@@ -374,6 +402,12 @@ export interface WorkspaceGateway {
   fetchPageTags(pageId: number, userId?: number, signal?: AbortSignal): Promise<TagResponse[]>;
   detachTagFromPage(pageId: number, tagId: number, userId?: number): Promise<void>;
   searchPagesByTag(query: string, userId?: number, signal?: AbortSignal): Promise<SearchResponse[]>;
+  searchPagesByKeyword(
+    query: string,
+    limit?: number,
+    userId?: number,
+    signal?: AbortSignal,
+  ): Promise<PageSearchResult[]>;
   fetchTrashPages(
     page?: number,
     size?: number,
@@ -399,6 +433,7 @@ export const httpWorkspaceGateway: WorkspaceGateway = {
   fetchPageTags,
   detachTagFromPage,
   searchPagesByTag,
+  searchPagesByKeyword,
   fetchTrashPages,
   restoreTrashPage,
 };

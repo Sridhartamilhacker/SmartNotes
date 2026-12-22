@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { ChevronRight, CircleAlert, FolderLock, Plus, RefreshCw, Trash2 } from '@lucide/svelte';
+  import { ChevronRight, CircleAlert, FolderLock, Plus, RefreshCw, Search, Trash2 } from '@lucide/svelte';
   import { workspaceStore } from '../../stores/workspace.svelte';
   import SidebarTreeItem from './SidebarTreeItem.svelte';
   import TrashPopover from './TrashPopover.svelte';
@@ -10,6 +10,8 @@
   const hoverOpen = $derived(workspaceStore.sidebarHoverOpen);
   const privateNotesOpen = $derived(workspaceStore.privateNotesOpen);
   const trashOpen = $derived(workspaceStore.trashOpen);
+  const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/i.test(navigator.platform);
+  const searchShortcutLabel = isMac ? '⌘K' : 'Ctrl K';
 
   function clearCloseTimer() {
     if (closeTimer !== null) {
@@ -83,8 +85,29 @@
       </span>
     </div>
 
-    <!-- Main Nav: Private Notes icon always visible when folded; full tree revealed on hover -->
-    <nav aria-label="Workspace navigation" class="flex-1 overflow-y-auto overflow-x-hidden overscroll-contain py-2">
+    <!-- Main Nav: Search & Private Notes icon always visible when folded; full tree revealed on hover -->
+    <nav aria-label="Workspace navigation" class="flex-1 overflow-y-auto overflow-x-hidden overscroll-contain py-2 space-y-2">
+      <div class={hoverOpen ? 'px-2.5' : 'flex justify-center'}>
+        <button
+          type="button"
+          onclick={() => workspaceStore.setQuickSearchOpen(true)}
+          aria-label={`Search notes (${searchShortcutLabel})`}
+          title={`Search notes (${searchShortcutLabel})`}
+          class={[
+            'sn-tree-row gap-2',
+            hoverOpen ? 'px-2.5 py-1.5' : '!w-10 !h-10 justify-center rounded-xl',
+          ].join(' ')}
+        >
+          <Search class="h-4 w-4 shrink-0 text-[var(--sn-muted)]" aria-hidden="true" />
+          {#if hoverOpen}
+            <span class="min-w-0 flex-1 truncate text-sm font-medium whitespace-nowrap text-[var(--sn-muted)]">
+              Search
+            </span>
+            <kbd class="sn-kbd shrink-0">{searchShortcutLabel}</kbd>
+          {/if}
+        </button>
+      </div>
+
       <section aria-labelledby="private-notes-heading" class="space-y-1.5">
         <div class={hoverOpen ? 'flex items-center justify-between gap-1 px-2.5' : 'flex justify-center'}>
           <button

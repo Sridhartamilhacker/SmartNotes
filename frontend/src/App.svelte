@@ -6,6 +6,7 @@
   import PageBreadcrumbs from './lib/components/pages/PageBreadcrumbs.svelte';
   import PageView from './lib/components/pages/PageView.svelte';
   import EmptyHomeQuote from './lib/components/pages/EmptyHomeQuote.svelte';
+  import QuickSearchModal from './lib/components/pages/QuickSearchModal.svelte';
   import TagSearchModal from './lib/components/pages/TagSearchModal.svelte';
 
   function formatTimestamp(iso: string | undefined): string {
@@ -25,7 +26,7 @@
       return;
     }
     if (event.key === 'Escape') {
-      if (workspaceStore.tagSearchOpen || workspaceStore.trashOpen) {
+      if (workspaceStore.quickSearchOpen || workspaceStore.tagSearchOpen || workspaceStore.trashOpen) {
         return;
       }
       if (workspaceStore.sidebarHoverOpen) {
@@ -40,6 +41,7 @@
 </script>
 
 <svelte:window onkeydown={handleKeydown} />
+<QuickSearchModal />
 <TagSearchModal />
 
 <a href="#main-content" class="skip-link visually-hidden">Skip to main content</a>

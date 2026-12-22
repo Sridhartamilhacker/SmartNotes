@@ -426,6 +426,100 @@ emoji-picker.sn-emoji-picker {
   }
 }
 
+/* Quick Search (Cmd/Ctrl + K) Native Modal Dialog */
+.sn-quick-search-dialog {
+  position: fixed;
+  inset: 12vh 0 auto 0;
+  margin-inline: auto;
+  inline-size: min(36rem, calc(100vw - 2rem));
+  max-block-size: min(32rem, 78dvh);
+  overflow: hidden;
+  border-color: color-mix(in oklab, var(--sn-border) 55%, var(--sn-island-border));
+  box-shadow:
+    0 22px 48px var(--sn-quick-shadow-primary, rgb(0 0 0 / 0.18)),
+    0 4px 12px var(--sn-quick-shadow-secondary, rgb(0 0 0 / 0.1));
+}
+
+@supports (color: light-dark(white, black)) {
+  .sn-quick-search-dialog {
+    --sn-quick-shadow-primary: light-dark(rgb(0 0 0 / 0.16), rgb(0 0 0 / 0.55));
+    --sn-quick-shadow-secondary: light-dark(rgb(0 0 0 / 0.08), rgb(0 0 0 / 0.35));
+  }
+}
+
+.sn-quick-search-dialog::backdrop {
+  background-color: rgb(0 0 0 / 0.38);
+  backdrop-filter: blur(2px);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .sn-quick-search-dialog {
+    opacity: 0;
+    translate: 0 -0.5rem;
+    scale: 0.985;
+    transition: opacity 150ms ease, translate 150ms ease, scale 150ms ease, display 150ms ease, overlay 150ms ease;
+    transition-behavior: allow-discrete;
+  }
+
+  .sn-quick-search-dialog[open] {
+    opacity: 1;
+    translate: 0 0;
+    scale: 1;
+    @starting-style {
+      opacity: 0;
+      translate: 0 -0.5rem;
+      scale: 0.985;
+    }
+  }
+}
+
+.sn-search-mark {
+  background-color: color-mix(in oklab, var(--sn-accent) 18%, transparent);
+  color: var(--sn-ink);
+  border-radius: 0.25rem;
+  padding-inline: 0.125rem;
+  font-weight: 600;
+}
+
+.sn-kbd {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 0.375rem;
+  border: 1px solid var(--sn-island-border);
+  background-color: var(--sn-chip-bg);
+  padding: 0.0625rem 0.375rem;
+  font-size: 0.625rem;
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--sn-muted);
+}
+
+.sn-block-highlight {
+  background-color: color-mix(in oklab, var(--sn-accent) 11%, var(--sn-surface));
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--sn-accent) 32%, transparent);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .sn-block-highlight {
+    animation: sn-block-pulse 2.2s ease-out forwards;
+  }
+}
+
+@keyframes sn-block-pulse {
+  0% {
+    background-color: color-mix(in oklab, var(--sn-accent) 18%, var(--sn-surface));
+    box-shadow: 0 0 0 2px color-mix(in oklab, var(--sn-accent) 42%, transparent);
+  }
+  70% {
+    background-color: color-mix(in oklab, var(--sn-accent) 10%, var(--sn-surface));
+    box-shadow: 0 0 0 1px color-mix(in oklab, var(--sn-accent) 26%, transparent);
+  }
+  100% {
+    background-color: transparent;
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .sn-btn,
   .sn-tree-row,

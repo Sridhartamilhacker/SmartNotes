@@ -1,23 +1,34 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { searchPagesByTag } from './pages';
+import { searchPagesByKeyword } from './pages';
 
-afterEach(() => {
-  vi.unstubAllGlobals();
-});
+describe('searchPagesByKeyword API client', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
 
-describe('searchPagesByTag', () => {
-  it('calls /api/{userId}/search/ and returns Spring Page content', async () => {
-    const fetchMock = vi.fn().mockResolvedValue({
-      ok: true,
-      json: async () => ({ content: [{ pageId: 7, title: 'Notes' }] }),
-    });
-    vi.stubGlobal('fetch', fetchMock);
-
-    const results = await searchPagesByTag('java', 1);
-    expect(fetchMock).toHaveBeenCalledWith(
-      '/api/1/search/?query=java&page=0&size=20',
-      expect.objectContaining({ headers: expect.any(Object) }),
+  it('requests /api/{userId}/search/keyword with mode=keyword and clamped limit', async () => {
+    const payload = [
+      {
+        pageId: 12,
+        title: 'Spring Boot Notes',
+        blockId: 44,
+        matchType: 'BLOCK',
+        snippet: 'MariaDB fulltext index guide',
+        score: 1.45,
+      },
+    ];
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(JSON.stringify(payload), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
     );
-    expect(results).toEqual([{ pageId: 7, title: 'Notes' }]);
+
+    const results = await searchPagesByKeyword('spring boot', 99, 1);
+
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    const [url] = fetchSpy.mock.calls[0];
+    expect(url).toBe('/api/1/search/keyword?query=spring+boot&mode=keyword&limit=20');
+    expect(results).toEqual(payload);
   });
 });

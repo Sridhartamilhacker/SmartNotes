@@ -5,6 +5,7 @@ import {
   type BlockResponse,
   type BlockUpdateRequest,
   type PageResponse,
+  type PageSearchResult,
   type SearchResponse,
   type TagResponse,
   type TrashPageResponse,
@@ -36,6 +37,8 @@ class WorkspaceStore {
 
   sidebarHoverOpen = $state(false);
   tagSearchOpen = $state(false);
+  quickSearchOpen = $state(false);
+  highlightedBlockId = $state<number | null>(null);
   trashOpen = $state(false);
 
   trashPages = $state<TrashPageResponse[]>([]);
@@ -92,6 +95,21 @@ class WorkspaceStore {
 
   setTagSearchOpen(open: boolean): void {
     this.tagSearchOpen = open;
+    if (open) {
+      this.quickSearchOpen = false;
+    }
+  }
+
+  setQuickSearchOpen(open: boolean): void {
+    this.quickSearchOpen = open;
+    if (open) {
+      this.tagSearchOpen = false;
+      this.trashOpen = false;
+    }
+  }
+
+  clearHighlightedBlock(): void {
+    this.highlightedBlockId = null;
   }
 
   setTrashOpen(open: boolean): void {
@@ -171,6 +189,14 @@ class WorkspaceStore {
 
   async searchPagesByTag(query: string, signal?: AbortSignal): Promise<SearchResponse[]> {
     return this.gateway.searchPagesByTag(query, DEFAULT_USER_ID, signal);
+  }
+
+  async searchPagesByKeyword(
+    query: string,
+    limit = 10,
+    signal?: AbortSignal,
+  ): Promise<PageSearchResult[]> {
+    return this.gateway.searchPagesByKeyword(query, limit, DEFAULT_USER_ID, signal);
   }
 
   setSidebarHoverOpen(open: boolean): void {
@@ -417,6 +443,7 @@ class WorkspaceStore {
     this.childPagesError = null;
     this.childPagesOpen = false;
     this.sidebarHoverOpen = false;
+    this.highlightedBlockId = null;
 
     void this.loadBlocksForPage(page.id);
     void this.loadTagsForPage(page.id);
@@ -441,6 +468,16 @@ class WorkspaceStore {
         updatedAt: '',
       },
     );
+  }
+
+  openSearchResult(result: PageSearchResult): void {
+    if (this.selectedPage?.id === result.pageId) {
+      this.sidebarHoverOpen = false;
+      this.highlightedBlockId = result.blockId ?? null;
+      return;
+    }
+    this.openPageById(result.pageId, result.title);
+    this.highlightedBlockId = result.blockId ?? null;
   }
 
   selectChildPage(child: PageResponse): void {
@@ -493,6 +530,7 @@ class WorkspaceStore {
     this.childPages = [];
     this.childPagesLoaded = false;
     this.childPagesOpen = false;
+    this.highlightedBlockId = null;
   }
 
   private applyUpdatedPage(updated: PageResponse): void {

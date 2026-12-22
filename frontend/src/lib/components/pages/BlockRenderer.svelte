@@ -8,6 +8,7 @@
   } from '../../api/pages';
   import { CODE_LANGUAGE_OPTIONS, highlightCode } from '../../utils/codeHighlight';
   import { composeCodeBlock, parseCodeBlock, parseInlineSegments } from '../../utils/inlineFormat';
+  import { workspaceStore } from '../../stores/workspace.svelte';
   import BlockEditor from './BlockEditor.svelte';
 
   interface Props {
@@ -46,6 +47,39 @@
 
   let draggedBlockId = $state<number | null>(null);
   let dropTarget = $state<{ blockId: number; position: 'before' | 'after' } | null>(null);
+  let listEl = $state<HTMLDivElement | null>(null);
+  let activeHighlightId = $state<number | null>(null);
+
+  $effect(() => {
+    const targetId = workspaceStore.highlightedBlockId;
+    if (targetId === null) {
+      activeHighlightId = null;
+      return;
+    }
+    const exists = blocks.some((b) => b.id === targetId);
+    if (!exists || !listEl) return;
+
+    activeHighlightId = targetId;
+    const targetEl = listEl.querySelector<HTMLElement>(`[data-block-id="${targetId}"]`);
+    if (targetEl) {
+      const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+      targetEl.scrollIntoView({
+        behavior: reducedMotion ? 'auto' : 'smooth',
+        block: 'center',
+      });
+    }
+
+    const timer = setTimeout(() => {
+      if (workspaceStore.highlightedBlockId === targetId) {
+        workspaceStore.clearHighlightedBlock();
+      }
+      if (activeHighlightId === targetId) {
+        activeHighlightId = null;
+      }
+    }, 2400);
+
+    return () => clearTimeout(timer);
+  });
 
   function isRichTextBlockType(type: BlockType): boolean {
     return type !== 'CODE' && type !== 'IMAGE';
@@ -288,10 +322,12 @@
   {/each}
 {/snippet}
 
-<div role="list" aria-label="Page blocks" class="space-y-1">
+<div bind:this={listEl} role="list" aria-label="Page blocks" class="space-y-1">
   {#each blocks as block (block.id)}
     <div
       role="listitem"
+      data-block-id={block.id}
+      data-highlighted={activeHighlightId === block.id ? 'true' : undefined}
       draggable={Boolean(onReorderBlocks) && editingBlockId !== block.id}
       ondragstart={(e) => handleDragStart(e, block.id)}
       ondragover={(e) => handleDragOver(e, block.id)}
@@ -301,6 +337,7 @@
         'group relative flex items-start gap-1.5 rounded-xl px-2 py-1 -mx-2 transition-colors hover:bg-[var(--sn-surface)]/75',
         block.parentBlockId !== null ? 'ms-6 border-s-2 border-[var(--sn-border)] ps-3' : '',
         draggedBlockId === block.id ? 'opacity-45' : '',
+        activeHighlightId === block.id ? 'sn-block-highlight' : '',
       ].join(' ')}
     >
       {#if dropTarget?.blockId === block.id && dropTarget.position === 'before'}

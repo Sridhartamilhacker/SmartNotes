@@ -5,6 +5,7 @@ import type {
   BlockUpdateRequest,
   PageCreationRequest,
   PageResponse,
+  PageSearchResult,
   PageUpdateRequest,
   TagResponse,
   TrashPageResponse,
@@ -140,6 +141,38 @@ function createInMemoryGateway(): WorkspaceGateway {
         })
         .map((p) => ({ pageId: p.id, title: p.title }));
     },
+    async searchPagesByKeyword(query: string, limit = 10): Promise<PageSearchResult[]> {
+      const q = query.trim().toLowerCase();
+      if (!q) return [];
+      const hits: PageSearchResult[] = [];
+      for (const page of pages) {
+        if (page.title.toLowerCase().includes(q)) {
+          hits.push({
+            pageId: page.id,
+            title: page.title,
+            blockId: null,
+            matchType: 'PAGE',
+            snippet: page.description ?? page.title,
+            score: 2.0,
+          });
+          continue;
+        }
+        const matchedBlock = (blocks.get(page.id) ?? []).find((b) =>
+          b.content.toLowerCase().includes(q),
+        );
+        if (matchedBlock) {
+          hits.push({
+            pageId: page.id,
+            title: page.title,
+            blockId: matchedBlock.id,
+            matchType: 'BLOCK',
+            snippet: matchedBlock.content,
+            score: 1.0,
+          });
+        }
+      }
+      return hits.slice(0, limit);
+    },
     async fetchTrashPages(page = 0, size = 20) {
       const start = page * size;
       const content = trash.slice(start, start + size);
@@ -247,5 +280,28 @@ describe('WorkspaceStore (via InMemoryGateway)', () => {
     expect(restored).toBe(true);
     expect(store.trashPages).toEqual([]);
     expect(store.rootPages.map((p) => p.title)).toEqual(['Root Note']);
+  });
+
+  it('searches blocks by keyword and sets highlightedBlockId when opening a match', async () => {
+    const store = createWorkspaceStore(createInMemoryGateway());
+    await store.loadRootPages();
+    store.selectPage(store.rootPages[0]);
+    const block = await store.createBlock({
+      type: 'TEXT',
+      content: 'MariaDB fulltext search makes notes instant',
+      sortOrder: 0,
+    });
+
+    store.closePage();
+    const hits = await store.searchPagesByKeyword('fulltext');
+    expect(hits).toHaveLength(1);
+    expect(hits[0].blockId).toBe(block?.id);
+
+    store.openSearchResult(hits[0]);
+    expect(store.selectedPage?.id).toBe(1);
+    expect(store.highlightedBlockId).toBe(block?.id);
+
+    store.clearHighlightedBlock();
+    expect(store.highlightedBlockId).toBeNull();
   });
 });
