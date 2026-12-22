@@ -50,7 +50,7 @@ class SearchServiceTest {
         );
         when(tagRepository.searchPages(1L, "java", pageable)).thenReturn(projections);
 
-        Page<SearchResponse> result = searchService.searchPages(1L, "java", pageable);
+        Page<SearchResponse> result = searchService.searchPagesByTag(1L, "java", pageable);
 
         assertThat(result.getTotalElements()).isEqualTo(2);
         assertThat(result.getContent()).containsExactly(
@@ -66,7 +66,7 @@ class SearchServiceTest {
         when(tagRepository.searchPages(1L, "nonexistent", pageable))
                 .thenReturn(Page.empty(pageable));
 
-        Page<SearchResponse> result = searchService.searchPages(1L, "nonexistent", pageable);
+        Page<SearchResponse> result = searchService.searchPagesByTag(1L, "nonexistent", pageable);
 
         assertThat(result.getContent()).isEmpty();
         assertThat(result.getTotalElements()).isZero();
@@ -77,7 +77,7 @@ class SearchServiceTest {
     void searchPages_returnsEmptyPage_whenQueryIsBlank() {
         Pageable pageable = PageRequest.of(0, 20);
 
-        Page<SearchResponse> result = searchService.searchPages(1L, "   ", pageable);
+        Page<SearchResponse> result = searchService.searchPagesByTag(1L, "   ", pageable);
 
         assertThat(result.getContent()).isEmpty();
         verify(tagRepository, never()).searchPages(any(), any(), any());
@@ -88,7 +88,7 @@ class SearchServiceTest {
         Pageable pageable = PageRequest.of(0, 20);
         when(tagRepository.searchPages(1L, "100\\%\\_a\\\\b", pageable)).thenReturn(Page.empty(pageable));
 
-        Page<SearchResponse> result = searchService.searchPages(1L, " 100%_a\\b ", pageable);
+        Page<SearchResponse> result = searchService.searchPagesByTag(1L, " 100%_a\\b ", pageable);
 
         assertThat(result.getContent()).isEmpty();
         verify(tagRepository).searchPages(1L, "100\\%\\_a\\\\b", pageable);
@@ -98,7 +98,7 @@ class SearchServiceTest {
     void searchPages_throwsUserNotFound_whenUserIsInvalid() {
         Pageable pageable = PageRequest.of(0, 20);
 
-        assertThatThrownBy(() -> searchService.searchPages(2L, "java", pageable))
+        assertThatThrownBy(() -> searchService.searchPagesByTag(2L, "java", pageable))
                 .isInstanceOf(UserNotFoundException.class)
                 .hasMessageContaining("2");
 

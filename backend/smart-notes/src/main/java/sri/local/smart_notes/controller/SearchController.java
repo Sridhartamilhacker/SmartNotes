@@ -7,8 +7,11 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import sri.local.smart_notes.model.dto.PageSearchResponse;
 import sri.local.smart_notes.model.dto.SearchResponse;
 import sri.local.smart_notes.service.SearchService;
+
+import java.util.List;
 
 @RestController
 @RequestMapping(value = "/api/{userId}/search/", produces = MediaType.APPLICATION_JSON_VALUE)
@@ -25,6 +28,15 @@ public class SearchController {
         int safeSize = Math.clamp(size, 1, 50);
 
         Pageable pageable = PageRequest.of(safePage,safeSize);
-        return ResponseEntity.ok(searchService.searchPages(userId,query,pageable));
+        return ResponseEntity.ok(searchService.searchPagesByTag(userId,query,pageable));
+    }
+    @GetMapping("keyword")
+    public ResponseEntity<List<PageSearchResponse>> searchPage(@PathVariable Long userId,
+                                                               @RequestParam("query") String query,
+                                                               @RequestParam("mode") String mode,
+                                                               @RequestParam(value = "limit",defaultValue = "10") int limit){
+        int safeLimit = Math.clamp(limit,10,20);
+        var pages = searchService.searchPages(userId, query, safeLimit);
+        return ResponseEntity.ok(pages);
     }
 }

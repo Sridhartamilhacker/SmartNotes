@@ -40,7 +40,7 @@ class SearchControllerTest {
                 expectedPageable,
                 1
         );
-        when(searchService.searchPages(1L, "java", expectedPageable)).thenReturn(page);
+        when(searchService.searchPagesByTag(1L, "java", expectedPageable)).thenReturn(page);
 
         mockMvc.perform(get("/api/1/search/").param("query", "java"))
                 .andExpect(status().isOk())
@@ -52,7 +52,7 @@ class SearchControllerTest {
     @Test
     void searchTag_clampsNegativePageAndOversizedSize() throws Exception {
         Pageable expectedPageable = PageRequest.of(0, 50);
-        when(searchService.searchPages(eq(1L), eq("spring"), eq(expectedPageable)))
+        when(searchService.searchPagesByTag(eq(1L), eq("spring"), eq(expectedPageable)))
                 .thenReturn(Page.empty(expectedPageable));
 
         mockMvc.perform(get("/api/1/search/")
@@ -63,13 +63,13 @@ class SearchControllerTest {
                 .andExpect(jsonPath("$.content").isArray())
                 .andExpect(jsonPath("$.content").isEmpty());
 
-        verify(searchService).searchPages(1L, "spring", expectedPageable);
+        verify(searchService).searchPagesByTag(1L, "spring", expectedPageable);
     }
 
     @Test
     void searchTag_clampsZeroSizeToOne() throws Exception {
         Pageable expectedPageable = PageRequest.of(0, 1);
-        when(searchService.searchPages(eq(1L), eq("db"), eq(expectedPageable)))
+        when(searchService.searchPagesByTag(eq(1L), eq("db"), eq(expectedPageable)))
                 .thenReturn(Page.empty(expectedPageable));
 
         mockMvc.perform(get("/api/1/search/")
@@ -77,12 +77,12 @@ class SearchControllerTest {
                         .param("size", "0"))
                 .andExpect(status().isOk());
 
-        verify(searchService).searchPages(1L, "db", expectedPageable);
+        verify(searchService).searchPagesByTag(1L, "db", expectedPageable);
     }
 
     @Test
     void searchTag_returnsNotFound_whenUserMissing() throws Exception {
-        when(searchService.searchPages(eq(2L), eq("java"), any(Pageable.class)))
+        when(searchService.searchPagesByTag(eq(2L), eq("java"), any(Pageable.class)))
                 .thenThrow(new UserNotFoundException("User Not Found With ID: 2"));
 
         mockMvc.perform(get("/api/2/search/").param("query", "java"))

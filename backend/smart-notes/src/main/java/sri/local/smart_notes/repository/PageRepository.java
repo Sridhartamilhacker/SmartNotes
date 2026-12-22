@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import sri.local.smart_notes.model.Page;
 import sri.local.smart_notes.model.dto.PageResponse;
+import sri.local.smart_notes.projection.PageSearchProjection;
 import sri.local.smart_notes.projection.TrashViewProjection;
 
 import java.time.Instant;
@@ -85,5 +86,65 @@ public interface PageRepository extends JpaRepository<Page, Long> {
     """,
             nativeQuery = true)
     org.springframework.data.domain.Page<TrashViewProjection> findAllDeletedPages(@Param("userId") Long userId, Pageable pageable);
+
+    @Query(value =
+            """
+    SELECT
+        ranked.page_id    AS pageId,
+        ranked.title      AS title,
+        ranked.block_id   AS blockId,
+        ranked.match_type AS matchType,
+        ranked.snippet    AS snippet,
+        ranked.score      AS score
+    FROM (
+        SELECT
+            combined.page_id,
+            combined.title,
+            combined.block_id,
+            combined.match_type,
+            combined.snippet,
+            combined.score,
+            ROW_NUMBER() OVER (
+                PARTITION BY combined.page_id
+                ORDER BY
+                    combined.score DESC,
+                    CASE WHEN combined.block_id IS NULL THEN 0 ELSE 1 END ASC
+            ) AS rn
+        FROM (
+            SELECT
+                p.id AS page_id,
+                p.title AS title,
+                NULL AS block_id,
+                'PAGE' AS match_type,
+                COALESCE(NULLIF(p.description, ''), p.title) AS snippet,
+                MATCH(p.title, p.description) AGAINST(:query IN BOOLEAN MODE) * 2.0 AS score
+            FROM pages p
+            WHERE p.user_id = :userId
+              AND p.is_deleted = false
+              AND MATCH(p.title, p.description) AGAINST(:query IN BOOLEAN MODE)
+    
+            UNION ALL
+    
+            SELECT
+                p.id AS page_id,
+                p.title AS title,
+                b.id AS block_id,
+                'BLOCK' AS match_type,
+                b.content AS snippet,
+                MATCH(b.content) AGAINST(:query IN BOOLEAN MODE) AS score
+            FROM blocks b
+            JOIN pages p ON b.page_id = p.id
+            WHERE p.user_id = :userId
+              AND p.is_deleted = false
+              AND b.is_deleted = false
+              AND MATCH(b.content) AGAINST(:query IN BOOLEAN MODE)
+        ) combined
+    ) ranked
+    WHERE ranked.rn = 1
+    ORDER BY ranked.score DESC
+    LIMIT :limit
+    """,
+            nativeQuery = true)
+    List<PageSearchProjection> searchPages(@Param("userId") Long userId, @Param("query") String query, @Param("limit") int limit);
 }
 
