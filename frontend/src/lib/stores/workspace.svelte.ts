@@ -12,6 +12,8 @@ import {
   type WorkspaceGateway,
 } from '../api/pages';
 
+export type SearchMode = 'fulltext' | 'tags';
+
 export interface TreeNodeState {
   children: PageResponse[];
   loaded: boolean;
@@ -36,8 +38,8 @@ class WorkspaceStore {
   }
 
   sidebarHoverOpen = $state(false);
-  tagSearchOpen = $state(false);
   quickSearchOpen = $state(false);
+  quickSearchMode = $state<SearchMode>('fulltext');
   highlightedBlockId = $state<number | null>(null);
   trashOpen = $state(false);
 
@@ -93,17 +95,16 @@ class WorkspaceStore {
   private tagsAbortController: AbortController | null = null;
   private trashAbortController: AbortController | null = null;
 
-  setTagSearchOpen(open: boolean): void {
-    this.tagSearchOpen = open;
-    if (open) {
-      this.quickSearchOpen = false;
-    }
+  setQuickSearchMode(mode: SearchMode): void {
+    this.quickSearchMode = mode;
   }
 
-  setQuickSearchOpen(open: boolean): void {
+  setQuickSearchOpen(open: boolean, mode?: SearchMode): void {
+    if (open && mode) {
+      this.quickSearchMode = mode;
+    }
     this.quickSearchOpen = open;
     if (open) {
-      this.tagSearchOpen = false;
       this.trashOpen = false;
     }
   }

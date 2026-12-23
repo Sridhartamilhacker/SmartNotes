@@ -12,6 +12,7 @@
   const trashOpen = $derived(workspaceStore.trashOpen);
   const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/i.test(navigator.platform);
   const searchShortcutLabel = isMac ? '⌘K' : 'Ctrl K';
+  const searchAriaHint = `Shift × 2 or ${searchShortcutLabel}`;
 
   function clearCloseTimer() {
     if (closeTimer !== null) {
@@ -91,8 +92,8 @@
         <button
           type="button"
           onclick={() => workspaceStore.setQuickSearchOpen(true)}
-          aria-label={`Search notes (${searchShortcutLabel})`}
-          title={`Search notes (${searchShortcutLabel})`}
+          aria-label={`Search notes (${searchAriaHint})`}
+          title={`Search notes (${searchAriaHint})`}
           class={[
             'sn-tree-row gap-2',
             hoverOpen ? 'px-2.5 py-1.5' : '!w-10 !h-10 justify-center rounded-xl',
@@ -103,7 +104,7 @@
             <span class="min-w-0 flex-1 truncate text-sm font-medium whitespace-nowrap text-[var(--sn-muted)]">
               Search
             </span>
-            <kbd class="sn-kbd shrink-0">{searchShortcutLabel}</kbd>
+            <kbd class="sn-kbd shrink-0">Shift × 2</kbd>
           {/if}
         </button>
       </div>

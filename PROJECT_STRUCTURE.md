@@ -91,7 +91,7 @@
 - `frontend/src/App.svelte` — Thin JetBrains Islands layout shell (`<Sidebar />`, `<PageBreadcrumbs />`, `<PageView />`, `Edited` timestamp + Refresh/Close/Theme controls, `Ctrl+\` & `Esc` shortcuts).
 
 ### State, API & Utilities (`frontend/src/lib/`)
-- `stores/workspace.svelte.ts` — `workspaceStore` (Svelte 5 runes): manages `sidebarHoverOpen`, `privateNotesOpen`, `rootPages`, `nodeStates` (lazy-loaded tree), `selectedPage`, `breadcrumbs`, `blocks`, `pageTags`, `userTags`, `childPages`, `createPage()`, `updateTitle()`, `updateDescription()`, `deletePage()`, `createBlock()`, `createBlocks()`, `updateBlock()`, `reorderBlocks()`, `deleteBlock()`, `attachTagToPage()`, `createAndAttachTag()`, `detachTagFromPage()`, and `deleteUserTag()`.
+- `stores/workspace.svelte.ts` — `workspaceStore` (Svelte 5 runes): manages `sidebarHoverOpen`, `privateNotesOpen`, `quickSearchOpen`, `quickSearchMode` (`'fulltext' | 'tags'`), `rootPages`, `nodeStates` (lazy-loaded tree), `selectedPage`, `breadcrumbs`, `blocks`, `pageTags`, `userTags`, `childPages`, `createPage()`, `updateTitle()`, `updateDescription()`, `deletePage()`, `createBlock()`, `createBlocks()`, `updateBlock()`, `reorderBlocks()`, `deleteBlock()`, `attachTagToPage()`, `createAndAttachTag()`, `detachTagFromPage()`, and `deleteUserTag()`.
 - `theme.svelte.ts` — `themeStore` managing `light`/`dark` override + `prefers-color-scheme` sync.
 - `api/health.ts` — `checkBackendHealth()`.
 - `api/quote.ts` — `fetchRandomQuote()` (DummyJSON open quotes API with offline learning/education fallback).
@@ -111,8 +111,7 @@
 - `pages/`
   - `PageView.svelte` — Document editor with clickable emoji icon, `<InlineTextField />` title & description, `<PageTags />`, dynamic viewport/scroll-filled empty ghost-block slots, and bottom collapsible `Pages` sub-page list.
   - `EmptyHomeQuote.svelte` — Empty-state home screen showing an educational/motivational quote, `New page`, and `New quote` actions.
-  - `QuickSearchModal.svelte` — Global `Cmd/Ctrl + K` native `<dialog>` quick switcher calling `GET /api/{userId}/search/keyword` with `250ms` debounce, highlighted title/snippet previews, keyboard navigation, and jump-to-block highlighting.
-  - `TagSearchModal.svelte` — Double-press `Shift` tag search modal with 1-second debounce, keyboard navigation, and direct page jump.
+  - `QuickSearchModal.svelte` — Unified global search native `<dialog>` toggled by **double-press `Shift`** or `Cmd/Ctrl + K` (and the sidebar Search button), with accessible `Full Text` (`GET /api/{userId}/search/keyword`) and `Tags` (`GET /api/{userId}/search/`) mode tabs, `250ms` debounce, highlighted title/snippet previews, keyboard navigation, and jump-to-block highlighting.
   - `InlineTextField.svelte` — Reusable inline click-to-edit text field (`Enter` to commit, `Escape` to cancel).
   - `PageTags.svelte` — Lazy-loaded page tag chips with inline search/create/attach/detach tag picker popover.
   - `PageBreadcrumbs.svelte` — Clickable ancestor breadcrumb trail in the editor top bar.
