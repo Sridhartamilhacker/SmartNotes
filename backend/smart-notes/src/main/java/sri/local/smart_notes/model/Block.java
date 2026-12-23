@@ -7,8 +7,10 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
+import sri.local.smart_notes.converter.JsonMapConverter;
 
 import java.time.Instant;
+import java.util.Map;
 
 @Entity
 @Table( name = "blocks")
@@ -29,6 +31,9 @@ public class Block {
     private BlockType type = BlockType.TEXT;
     @Column(name = "content", nullable = false, columnDefinition = "TEXT")
     private String content;
+    @Convert(converter = JsonMapConverter.class)
+    @Column(name = "properties", columnDefinition = "LONGTEXT")
+    private Map<String,Object> properties;
     @Column(name = "sort_order", nullable = false)
     private Integer sortOrder = 1000;
     @Column(name = "is_deleted", nullable = false)

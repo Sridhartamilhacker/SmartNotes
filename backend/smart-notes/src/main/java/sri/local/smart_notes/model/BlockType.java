@@ -16,5 +16,6 @@ public enum BlockType {
     DIVIDER,
     TABLE,
     IMAGE,
-    CALLOUT
+    CALLOUT;
+
 }
