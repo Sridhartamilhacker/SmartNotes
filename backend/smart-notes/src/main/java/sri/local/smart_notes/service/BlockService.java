@@ -26,7 +26,7 @@ public class BlockService {
     public List<BlockResponse> findAllBlocksByPage(Long pageId, Long userId){
         validateUser(userId);
         validatePage(pageId, userId);
-        var blocks = blockRepository.findAllByPageIdAndDeletedFalseOrderBySortOrderAsc(pageId);
+        var blocks = blockRepository.findAllByPageIdAndIsDeletedFalseOrderBySortOrderAsc(pageId);
         return blocks.stream().map(BlockResponse::fromEntity).toList();
     }
 

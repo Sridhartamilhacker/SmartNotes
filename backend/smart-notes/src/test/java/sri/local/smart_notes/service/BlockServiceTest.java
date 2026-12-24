@@ -51,13 +51,13 @@ class BlockServiceTest {
         List<BlockResponse> expected = List.of(BlockResponse.fromEntity(block));
 
         when(pageRepository.existsByIdAndUserIdAndIsDeletedFalse(10L, 1L)).thenReturn(true);
-        when(blockRepository.findAllByPageIdAndDeletedFalseOrderBySortOrderAsc(10L)).thenReturn(List.of(block));
+        when(blockRepository.findAllByPageIdAndIsDeletedFalseOrderBySortOrderAsc(10L)).thenReturn(List.of(block));
 
         List<BlockResponse> actual = blockService.findAllBlocksByPage(10L, 1L);
 
         assertThat(actual).isEqualTo(expected);
         verify(pageRepository).existsByIdAndUserIdAndIsDeletedFalse(10L, 1L);
-        verify(blockRepository).findAllByPageIdAndDeletedFalseOrderBySortOrderAsc(10L);
+        verify(blockRepository).findAllByPageIdAndIsDeletedFalseOrderBySortOrderAsc(10L);
     }
 
     @Test
@@ -68,7 +68,7 @@ class BlockServiceTest {
                 .isInstanceOf(PageNotFoundException.class)
                 .hasMessageContaining("999");
 
-        verify(blockRepository, never()).findAllByPageIdAndDeletedFalseOrderBySortOrderAsc(any());
+        verify(blockRepository, never()).findAllByPageIdAndIsDeletedFalseOrderBySortOrderAsc(any());
     }
 
     private static Block sampleBlock(Long id, Long pageId, Long parentBlockId, BlockType type, String content, int sortOrder) {
@@ -158,7 +158,7 @@ class BlockServiceTest {
                 .isInstanceOf(UserNotFoundException.class);
 
         verify(pageRepository, never()).existsByIdAndUserIdAndIsDeletedFalse(any(), any());
-        verify(blockRepository, never()).findAllByPageIdAndDeletedFalseOrderBySortOrderAsc(any());
+        verify(blockRepository, never()).findAllByPageIdAndIsDeletedFalseOrderBySortOrderAsc(any());
     }
 
     @Test

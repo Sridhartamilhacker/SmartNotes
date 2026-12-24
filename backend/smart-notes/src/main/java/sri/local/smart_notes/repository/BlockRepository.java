@@ -12,7 +12,7 @@ import java.util.Optional;
 
 public interface BlockRepository extends JpaRepository<Block, Long> {
 
-    List<Block> findAllByPageIdAndDeletedFalseOrderBySortOrderAsc(Long pageId);
+    List<Block> findAllByPageIdAndIsDeletedFalseOrderBySortOrderAsc(Long pageId);
     @Query(value = """
     WITH RECURSIVE tree AS (
             SELECT id FROM blocks
