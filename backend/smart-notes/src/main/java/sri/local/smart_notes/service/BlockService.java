@@ -26,7 +26,8 @@ public class BlockService {
     public List<BlockResponse> findAllBlocksByPage(Long pageId, Long userId){
         validateUser(userId);
         validatePage(pageId, userId);
-        return blockRepository.findAllByPageId(pageId);
+        var blocks = blockRepository.findAllByPageIdAndDeletedFalseOrderBySortOrderAsc(pageId);
+        return blocks.stream().map(BlockResponse::fromEntity).toList();
     }
 
     @Transactional
@@ -58,6 +59,9 @@ public class BlockService {
         }
         if(req.content() != null){
             block.setContent(req.content());
+        }
+        if(req.properties() != null ){
+            block.setProperties(req.properties());
         }
         if(req.type() != null){
             block.setType(req.type());
