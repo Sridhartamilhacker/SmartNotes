@@ -11,11 +11,10 @@ public enum BlockType {
     BULLETED_LIST,
     NUMBERED_LIST,
     TODO,
-    QUOTE,
-    CODE,
+    QUOTE ,
+    CODE ,
     DIVIDER,
     TABLE,
     IMAGE,
-    CALLOUT;
-
+    CALLOUT
 }
