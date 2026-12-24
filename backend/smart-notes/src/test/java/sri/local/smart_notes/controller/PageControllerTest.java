@@ -23,6 +23,7 @@ import sri.local.smart_notes.service.TagService;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -102,7 +103,7 @@ class PageControllerTest {
     void getAllBlocksByPage_returnsOkWithBlocks() throws Exception {
         Instant now = Instant.now();
         when(blockService.findAllBlocksByPage(10L, 1L))
-                .thenReturn(List.of(new BlockResponse(1L, null, BlockType.TEXT, "Hello", 0, now, now)));
+                .thenReturn(List.of(new BlockResponse(1L, null, BlockType.TEXT, "Hello", null, 0, now, now)));
 
         mockMvc.perform(get("/api/1/pages/10"))
                 .andExpect(status().isOk())
@@ -221,17 +222,18 @@ class PageControllerTest {
     void createBlock_returnsCreatedWithLocationAndBody() throws Exception {
         Instant now = Instant.now();
         when(blockService.createBlock(eq(1L), eq(10L), any(BlockCreationRequest.class)))
-                .thenReturn(new BlockResponse(50L, null, BlockType.TEXT, "Hello", 0, now, now));
+                .thenReturn(new BlockResponse(50L, null, BlockType.CODE, "Hello", Map.of("language", "java"), 0, now, now));
 
         mockMvc.perform(post("/api/1/pages/10/blocks")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"type":"TEXT","content":"Hello","sortOrder":0}
+                                {"type":"CODE","content":"Hello","properties":{"language":"java"},"sortOrder":0}
                                 """))
                 .andExpect(status().isCreated())
                 .andExpect(header().string("Location", "http://localhost/api/1/pages/10/blocks/50"))
                 .andExpect(jsonPath("$.id").value(50))
-                .andExpect(jsonPath("$.content").value("Hello"));
+                .andExpect(jsonPath("$.content").value("Hello"))
+                .andExpect(jsonPath("$.properties.language").value("java"));
     }
 
     @Test
@@ -272,17 +274,18 @@ class PageControllerTest {
     void updateBlock_returnsOkWithUpdatedBlock() throws Exception {
         Instant now = Instant.now();
         when(blockService.updateBlock(eq(1L), eq(10L), eq(50L), any(BlockUpdateRequest.class)))
-                .thenReturn(new BlockResponse(50L, null, BlockType.H1, "Updated", 1, now, now));
+                .thenReturn(new BlockResponse(50L, null, BlockType.H1, "Updated", Map.of("checked", true), 1, now, now));
 
         mockMvc.perform(patch("/api/1/pages/10/blocks/50")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"type":"H1","content":"Updated","sortOrder":1}
+                                {"type":"H1","content":"Updated","properties":{"checked":true},"sortOrder":1}
                                 """))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(50))
                 .andExpect(jsonPath("$.type").value("H1"))
-                .andExpect(jsonPath("$.content").value("Updated"));
+                .andExpect(jsonPath("$.content").value("Updated"))
+                .andExpect(jsonPath("$.properties.checked").value(true));
     }
 
     @Test

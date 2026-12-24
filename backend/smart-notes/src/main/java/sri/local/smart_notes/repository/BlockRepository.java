@@ -5,22 +5,14 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import sri.local.smart_notes.model.Block;
-import sri.local.smart_notes.model.dto.BlockResponse;
 
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
 public interface BlockRepository extends JpaRepository<Block, Long> {
-    @Query("""
-    select new sri.local.smart_notes.model.dto.BlockResponse(
-     b.id, b.parentBlockId,b.type,b.content,b.sortOrder,b.createdAt,b.updatedAt
-    )
-    from Block b
-    where b.pageId = ?1 and b.isDeleted = false
-    order by b.sortOrder asc
-""")
-    List<BlockResponse> findAllByPageId(Long pageId);
+
+    List<Block> findAllByPageIdAndDeletedFalseOrderBySortOrderAsc(Long pageId);
     @Query(value = """
     WITH RECURSIVE tree AS (
             SELECT id FROM blocks

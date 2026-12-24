@@ -12,6 +12,7 @@ This file preserves persistent context across all chat sessions for the **SmartN
 - **Purpose:** Personal resume/portfolio project built incrementally over a **14-day MVP plan** (1 user story per day) to showcase Full-Stack + AI Engineering skills.
 - **Working Style:** Move **slowly and deliberately**, one day / one user story at a time.
 - **Communication Language:** Always reply in **Tanglish** (Tamil written using the English alphabet), even when the user types in English. Keep technical terms, code snippets, file paths, and identifiers in English as usual.
+- **Web Research Rule (Sub-Agent Delegation):** Whenever researching anything on the internet (web searches, online docs, external references), **always spawn a sub-agent** to perform the research and return the findings to the main agent rather than running internet searches directly in the main conversation.
 
 ---
 
