@@ -7,9 +7,14 @@ import sri.local.smart_notes.exception.PageNotFoundException;
 import sri.local.smart_notes.exception.UserNotFoundException;
 import sri.local.smart_notes.model.BlockType;
 import sri.local.smart_notes.model.Page;
+import sri.local.smart_notes.model.dto.ExportResponse;
 import sri.local.smart_notes.repository.BlockRepository;
 import sri.local.smart_notes.repository.PageRepository;
 import sri.local.smart_notes.utils.MarkdownFormatter;
+
+import java.nio.charset.StandardCharsets;
+import java.util.UUID;
+import java.util.regex.Pattern;
 
 @Service
 @RequiredArgsConstructor
@@ -18,16 +23,17 @@ public class ImportExportService {
     private final PageRepository pageRepo;
     private final BlockRepository blockRepo;
     private final MarkdownFormatter formatter;
+    private static final Pattern UNSAFE_CHARS = Pattern.compile("[^\\p{L}\\p{N}\\s_-]");
 
-    public String export(Long userId, Long pageId){
+    public ExportResponse export(Long userId, Long pageId){
         validateUser(userId);
-        validatePage(userId, pageId);
         StringBuilder markDown = new StringBuilder();
         var page = pageRepo.findByIdAndUserIdAndIsDeletedFalse(pageId,userId).orElseThrow(() ->
                 new PageNotFoundException("The Page With ID: " + pageId + " not found."));
+        String fileName = buildFileName(page.getTitle());
         formatPage(page,markDown);
         var blocks = blockRepo.findAllByPageIdAndIsDeletedFalseOrderBySortOrderAsc(pageId);
-        if(blocks.isEmpty()) return markDown.toString();
+        if(blocks.isEmpty()) return new ExportResponse(fileName,markDown.toString().getBytes(StandardCharsets.UTF_8)) ;
         int listIndex = 0;
         for(var block : blocks){
             if(block.getType() == BlockType.NUMBERED_LIST){
@@ -38,7 +44,14 @@ public class ImportExportService {
             }
             markDown.append(formatter.formatMarkdown(block,listIndex)).append("\n\n");
         }
-        return markDown.toString();
+        return new ExportResponse(fileName,markDown.toString().getBytes(StandardCharsets.UTF_8));
+    }
+    private String buildFileName(String name){
+       String cleaned = name == null ? "" : UNSAFE_CHARS.matcher(name).replaceAll("").trim();
+       if(cleaned.isBlank()){
+           return "notes-" + UUID.randomUUID().toString().substring(0, 8) + ".md";
+       }
+       return cleaned + ".md";
     }
     private void formatPage(Page page,StringBuilder markDown){
         if(page.getTitle() != null && !page.getTitle().isBlank()){
@@ -52,11 +65,6 @@ public class ImportExportService {
     private void validateUser(Long userId){
         if(userId != 1){
             throw new UserNotFoundException("The User with ID :" + userId + " not found.");
-        }
-    }
-    private void validatePage(Long userId, Long pageId){
-        if(!pageRepo.existsByIdAndUserIdAndIsDeletedFalse(pageId, userId)){
-            throw new PageNotFoundException("The Page With ID: " + pageId + " not found.");
         }
     }
 }
