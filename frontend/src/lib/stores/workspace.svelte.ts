@@ -38,6 +38,7 @@ class WorkspaceStore {
   }
 
   sidebarHoverOpen = $state(false);
+  openPageMenuId = $state<number | null>(null);
   quickSearchOpen = $state(false);
   quickSearchMode = $state<SearchMode>('fulltext');
   highlightedBlockId = $state<number | null>(null);
@@ -63,6 +64,7 @@ class WorkspaceStore {
   breadcrumbs = $state<PageResponse[]>([]);
   creatingPage = $state(false);
   deletingPageId = $state<number | null>(null);
+  exportingPageId = $state<number | null>(null);
   pageActionError = $state<string | null>(null);
   savingTitle = $state(false);
   savingDescription = $state(false);
@@ -200,8 +202,15 @@ class WorkspaceStore {
     return this.gateway.searchPagesByKeyword(query, limit, DEFAULT_USER_ID, signal);
   }
 
+  setOpenPageMenuId(pageId: number | null): void {
+    this.openPageMenuId = pageId;
+  }
+
   setSidebarHoverOpen(open: boolean): void {
     this.sidebarHoverOpen = open;
+    if (!open) {
+      this.openPageMenuId = null;
+    }
     if (open && this.privateNotesOpen && !this.rootPagesLoaded) {
       void this.loadRootPages();
     }
@@ -720,6 +729,35 @@ class WorkspaceStore {
       this.pageActionError = err instanceof Error ? err.message : 'Unable to delete page';
     } finally {
       this.deletingPageId = null;
+    }
+  }
+
+  async exportPage(pageId: number): Promise<boolean> {
+    if (this.exportingPageId !== null) return false;
+    this.exportingPageId = pageId;
+    this.pageActionError = null;
+    try {
+      const exported = await this.gateway.exportPageMarkdown(pageId, DEFAULT_USER_ID);
+      if (typeof document !== 'undefined' && typeof URL.createObjectURL === 'function') {
+        const objectUrl = URL.createObjectURL(exported.blob);
+        try {
+          const link = document.createElement('a');
+          link.href = objectUrl;
+          link.download = exported.fileName;
+          link.rel = 'noopener';
+          document.body.appendChild(link);
+          link.click();
+          link.remove();
+        } finally {
+          setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+        }
+      }
+      return true;
+    } catch (err) {
+      this.pageActionError = err instanceof Error ? err.message : 'Unable to export page';
+      return false;
+    } finally {
+      this.exportingPageId = null;
     }
   }
 

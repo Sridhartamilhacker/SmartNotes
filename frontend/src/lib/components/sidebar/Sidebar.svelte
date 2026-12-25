@@ -28,9 +28,9 @@
 
   function handleAsideLeave() {
     clearCloseTimer();
-    if (workspaceStore.trashOpen) return;
+    if (workspaceStore.trashOpen || workspaceStore.openPageMenuId !== null) return;
     closeTimer = setTimeout(() => {
-      if (!workspaceStore.trashOpen) {
+      if (!workspaceStore.trashOpen && workspaceStore.openPageMenuId === null) {
         workspaceStore.setSidebarHoverOpen(false);
       }
     }, 160);

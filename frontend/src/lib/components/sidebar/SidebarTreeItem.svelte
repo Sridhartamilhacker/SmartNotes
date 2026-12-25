@@ -1,5 +1,13 @@
 <script lang="ts">
-  import { ChevronRight, FileText, LoaderCircle, Plus, Trash2 } from '@lucide/svelte';
+  import {
+    ChevronRight,
+    Download,
+    FileText,
+    LoaderCircle,
+    MoreHorizontal,
+    Plus,
+    Trash2,
+  } from '@lucide/svelte';
   import type { PageResponse } from '../../api/pages';
   import { workspaceStore } from '../../stores/workspace.svelte';
   import { parsePageTitle } from '../../utils/pageTitle';
@@ -13,11 +21,44 @@
 
   let { page, depth, isExpandedSidebar }: Props = $props();
 
-  const state = $derived(workspaceStore.nodeStates[page.id]);
-  const isNodeOpen = $derived(Boolean(state?.expanded));
-  const isLoading = $derived(Boolean(state?.loading));
+  let actionPopoverEl = $state<HTMLDivElement | null>(null);
+  let menuOpen = $state(false);
+
+  const actionPopoverId = $derived(`page-actions-${page.id}`);
+  const nodeState = $derived(workspaceStore.nodeStates[page.id]);
+  const isNodeOpen = $derived(Boolean(nodeState?.expanded));
+  const isLoading = $derived(Boolean(nodeState?.loading));
   const isSelected = $derived(workspaceStore.selectedPage?.id === page.id);
+  const isExporting = $derived(workspaceStore.exportingPageId === page.id);
+  const isDeleting = $derived(workspaceStore.deletingPageId === page.id);
   const parsedTitle = $derived(parsePageTitle(page.title));
+
+  function handleActionPopoverToggle(event: Event) {
+    const toggleEvent = event as ToggleEvent;
+    const isOpen = toggleEvent.newState === 'open';
+    menuOpen = isOpen;
+    if (isOpen) {
+      workspaceStore.setOpenPageMenuId(page.id);
+    } else if (workspaceStore.openPageMenuId === page.id) {
+      workspaceStore.setOpenPageMenuId(null);
+    }
+  }
+
+  function closeActionPopover() {
+    actionPopoverEl?.hidePopover?.();
+  }
+
+  async function handleExportClick(event: MouseEvent) {
+    event.stopPropagation();
+    closeActionPopover();
+    await workspaceStore.exportPage(page.id);
+  }
+
+  async function handleDeleteClick(event: MouseEvent) {
+    event.stopPropagation();
+    closeActionPopover();
+    await workspaceStore.deletePage(page.id);
+  }
 </script>
 
 <li>
@@ -82,7 +123,7 @@
       <div
         class={[
           'flex items-center gap-0.5 shrink-0 transition-opacity duration-150',
-          isSelected
+          isSelected || menuOpen
             ? 'opacity-100'
             : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100',
         ].join(' ')}
@@ -100,33 +141,72 @@
         >
           <Plus class="h-3.5 w-3.5" aria-hidden="true" />
         </button>
+
         <button
           type="button"
-          onclick={(e) => {
-            e.stopPropagation();
-            void workspaceStore.deletePage(page.id);
-          }}
-          disabled={workspaceStore.deletingPageId === page.id}
-          aria-label={`Delete ${parsedTitle.text || 'Untitled'}`}
-          title="Delete page"
-          class="sn-btn sn-btn-ghost !min-h-6 !min-w-6 !p-1 hover:!text-[var(--sn-danger)] hover:!bg-[var(--sn-danger-surface)]"
+          popovertarget={actionPopoverId}
+          onclick={(e) => e.stopPropagation()}
+          disabled={isDeleting || isExporting}
+          aria-expanded={menuOpen}
+          aria-label={`More actions for ${parsedTitle.text || 'Untitled'}`}
+          title="More actions"
+          class={[
+            'sn-btn sn-btn-ghost !min-h-6 !min-w-6 !p-1',
+            menuOpen ? '!bg-[var(--sn-chip-bg)] !text-[var(--sn-ink)]' : '',
+          ].join(' ')}
         >
-          <Trash2 class="h-3.5 w-3.5" aria-hidden="true" />
+          {#if isExporting || isDeleting}
+            <LoaderCircle class="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+          {:else}
+            <MoreHorizontal class="h-3.5 w-3.5" aria-hidden="true" />
+          {/if}
         </button>
+        <div
+          bind:this={actionPopoverEl}
+          id={actionPopoverId}
+          popover="auto"
+          aria-label={`Actions for ${parsedTitle.text || 'Untitled'}`}
+          ontoggle={handleActionPopoverToggle}
+          class="sn-action-popover"
+        >
+          <div class="flex flex-col gap-0.5">
+            <button
+              type="button"
+              onclick={handleExportClick}
+              disabled={workspaceStore.exportingPageId !== null}
+              class="sn-tree-row gap-2 px-2.5 py-1.5 !text-xs disabled:opacity-50"
+            >
+              <Download class="h-3.5 w-3.5 shrink-0 text-[var(--sn-muted)]" aria-hidden="true" />
+              <span>Export</span>
+            </button>
+
+            <hr aria-hidden="true" class="my-1 border-[var(--sn-island-border)]" />
+
+            <button
+              type="button"
+              onclick={handleDeleteClick}
+              disabled={isDeleting}
+              class="sn-tree-row gap-2 px-2.5 py-1.5 !text-xs hover:!bg-[var(--sn-danger-surface)] hover:!text-[var(--sn-danger)] disabled:opacity-50"
+            >
+              <Trash2 class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>Delete</span>
+            </button>
+          </div>
+        </div>
       </div>
     {/if}
   </div>
 
-  {#if isExpandedSidebar && isNodeOpen && state}
+  {#if isExpandedSidebar && isNodeOpen && nodeState}
     <ul class="mt-0.5 space-y-0.5">
-      {#if state.error}
+      {#if nodeState.error}
         <li
           class="text-xs text-[var(--sn-danger)] py-1"
           style:padding-inline-start={`${38 + depth * 14}px`}
         >
-          {state.error}
+          {nodeState.error}
         </li>
-      {:else if state.loaded && state.children.length === 0}
+      {:else if nodeState.loaded && nodeState.children.length === 0}
         <li
           class="text-xs text-[var(--sn-muted)] py-1 italic"
           style:padding-inline-start={`${38 + depth * 14}px`}
@@ -134,7 +214,7 @@
           No pages inside
         </li>
       {:else}
-        {#each state.children as child (child.id)}
+        {#each nodeState.children as child (child.id)}
           <SidebarTreeItem page={child} depth={depth + 1} {isExpandedSidebar} />
         {/each}
       {/if}
