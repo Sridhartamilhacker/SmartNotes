@@ -1,4 +1,5 @@
 import type { BlockProperties, BlockType } from '../api/pages';
+import { isTableSeparatorLine, parseTableContent, type TableModel } from './tableModel';
 
 export interface ParsedMarkdownBlock {
   type: BlockType;
@@ -6,10 +7,7 @@ export interface ParsedMarkdownBlock {
   properties?: BlockProperties | null;
 }
 
-export interface ParsedMarkdownTable {
-  headers: string[];
-  rows: string[][];
-}
+export type ParsedMarkdownTable = TableModel;
 
 const HEADING_RE = /^(#{1,6})\s+(.+)$/;
 const FENCE_START_RE = /^(`{3,}|~{3,})\s*([a-zA-Z0-9_+-]*)\s*$/;
@@ -19,7 +17,6 @@ const UNORDERED_LIST_RE = /^(\s*)[-*+]\s+(.+)$/;
 const ORDERED_LIST_RE = /^(\s*)\d+\.\s+(.+)$/;
 const BLOCKQUOTE_RE = /^>\s?(.*)$/;
 const HR_RE = /^(?:---|\*\*\*|___)\s*$/;
-const TABLE_SEP_CELL_RE = /^:?-{3,}:?$/;
 
 function headingLevelToBlockType(level: number): BlockType {
   switch (level) {
@@ -38,50 +35,12 @@ function headingLevelToBlockType(level: number): BlockType {
   }
 }
 
-function splitTableRow(line: string): string[] {
-  let trimmed = line.trim();
-  if (trimmed.startsWith('|')) {
-    trimmed = trimmed.slice(1);
-  }
-  if (trimmed.endsWith('|') && !trimmed.endsWith('\\|')) {
-    trimmed = trimmed.slice(0, -1);
-  }
-  return trimmed.split(/(?<!\\)\|/).map((cell) => cell.trim().replace(/\\\|/g, '|'));
-}
-
-function isTableSeparatorLine(line: string): boolean {
-  const trimmed = line.trim();
-  if (!trimmed.includes('|')) return false;
-  const cells = splitTableRow(trimmed);
-  return cells.length > 0 && cells.every((cell) => TABLE_SEP_CELL_RE.test(cell));
-}
-
 /**
  * Parses a GFM Markdown pipe table into structured headers and rows.
  * Returns `null` when content is not a valid Markdown table.
  */
 export function parseMarkdownTable(content: string): ParsedMarkdownTable | null {
-  const lines = content
-    .replace(/\r\n?/g, '\n')
-    .split('\n')
-    .map((l) => l.trim())
-    .filter((l) => l.length > 0);
-
-  if (lines.length < 2) return null;
-  if (!lines[0].includes('|') || !isTableSeparatorLine(lines[1])) return null;
-
-  const headers = splitTableRow(lines[0]);
-  if (headers.length === 0) return null;
-
-  const rows = lines.slice(2).map((line) => {
-    const cells = splitTableRow(line);
-    if (cells.length < headers.length) {
-      return [...cells, ...Array<string>(headers.length - cells.length).fill('')];
-    }
-    return cells.slice(0, headers.length);
-  });
-
-  return { headers, rows };
+  return parseTableContent(content);
 }
 
 /**
