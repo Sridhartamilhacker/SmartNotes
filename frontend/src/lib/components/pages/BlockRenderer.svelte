@@ -17,10 +17,11 @@
     withCodeLanguageProperty,
     withTodoCheckedProperty,
   } from '../../utils/inlineFormat';
-  import { parseMarkdownTable } from '../../utils/markdownBlocks';
+  import { parseTableContent } from '../../utils/tableModel';
   import { isRichTextBlockType } from '../../utils/slashCommand';
   import { workspaceStore } from '../../stores/workspace.svelte';
   import BlockEditor from './BlockEditor.svelte';
+  import TableBlock from './TableBlock.svelte';
 
   interface Props {
     blocks: BlockResponse[];
@@ -57,6 +58,7 @@
   let slotNonce = $state(0);
 
   let draggedBlockId = $state<number | null>(null);
+  let armedTableDragId = $state<number | null>(null);
   let dropTarget = $state<{ blockId: number; position: 'before' | 'after' } | null>(null);
   let listEl = $state<HTMLDivElement | null>(null);
   let activeHighlightId = $state<number | null>(null);
@@ -355,6 +357,7 @@
 
   function handleDragEnd() {
     draggedBlockId = null;
+    armedTableDragId = null;
     dropTarget = null;
   }
 
@@ -397,7 +400,9 @@
       role="listitem"
       data-block-id={block.id}
       data-highlighted={activeHighlightId === block.id ? 'true' : undefined}
-      draggable={Boolean(onReorderBlocks) && editingBlockId !== block.id}
+      draggable={Boolean(onReorderBlocks) &&
+        editingBlockId !== block.id &&
+        (block.type !== 'TABLE' || armedTableDragId === block.id)}
       ondragstart={(e) => handleDragStart(e, block.id)}
       ondragover={(e) => handleDragOver(e, block.id)}
       ondrop={(e) => handleDrop(e, block.id)}
@@ -417,9 +422,20 @@
       {/if}
 
       <div class="mt-1 hidden sm:flex flex-col items-center gap-0.5 shrink-0 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
+        <!-- svelte-ignore a11y_no_static_element_interactions -->
         <span
           aria-hidden="true"
           title={onReorderBlocks ? 'Drag to reorder' : undefined}
+          onpointerdown={() => {
+            if (block.type === 'TABLE' && onReorderBlocks) {
+              armedTableDragId = block.id;
+            }
+          }}
+          onpointerup={() => {
+            if (armedTableDragId === block.id) {
+              armedTableDragId = null;
+            }
+          }}
           class={[
             'flex h-5 w-5 items-center justify-center text-[var(--sn-muted)] opacity-70',
             onReorderBlocks && editingBlockId !== block.id ? 'cursor-grab active:cursor-grabbing' : '',
@@ -466,6 +482,8 @@
               ? (items, current) => handleEditPasteBlocks(block, items, current)
               : undefined}
           />
+        {:else if block.type === 'TABLE' && parseTableContent(block.content)}
+          <TableBlock {block} {onUpdateBlock} />
         {:else}
           <div
             role="button"
@@ -586,53 +604,14 @@
                 <hr class="my-1 border-0 border-t border-[var(--sn-island-border)]" />
               </div>
             {:else if block.type === 'TABLE'}
-              {@const parsedTable = parseMarkdownTable(block.content)}
-              {#if parsedTable}
-                <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-                <div
-                  tabindex="0"
-                  role="region"
-                  aria-label="Data table"
-                  class="sn-table-wrapper my-1.5 rounded-2xl border border-[var(--sn-island-border)] bg-[var(--sn-bg)]"
-                >
-                  <table class="sn-table w-full text-left text-sm">
-                    <thead class="bg-[var(--sn-surface)]">
-                      <tr>
-                        {#each parsedTable.headers as header, hIdx (hIdx)}
-                          <th
-                            scope="col"
-                            class="border-b border-e border-[var(--sn-island-border)] last:border-e-0 px-3.5 py-2 text-xs font-semibold text-[var(--sn-ink)] bg-[var(--sn-surface)]"
-                          >
-                            {@render inlineText(header)}
-                          </th>
-                        {/each}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {#each parsedTable.rows as row, rIdx (rIdx)}
-                        <tr>
-                          {#each row as cell, cIdx (cIdx)}
-                            <td
-                              data-label={parsedTable.headers[cIdx] ?? ''}
-                              class="border-b border-e border-[var(--sn-island-border)] last:border-e-0 px-3.5 py-2 text-[var(--sn-ink)]"
-                            >
-                              {@render inlineText(cell)}
-                            </td>
-                          {/each}
-                        </tr>
-                      {/each}
-                    </tbody>
-                  </table>
-                </div>
-              {:else}
-                <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-                <pre
-                  role="region"
-                  tabindex="0"
-                  aria-label="Table markdown"
-                  class="my-1.5 overflow-x-auto rounded-2xl border border-[var(--sn-island-border)] bg-[var(--sn-surface)] px-4 py-3 text-[13.5px] leading-relaxed font-mono text-[var(--sn-ink)] whitespace-pre"
-                >{block.content}</pre>
-              {/if}
+              <!-- Fallback for malformed/legacy TABLE markdown that cannot be parsed into a grid -->
+              <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+              <pre
+                role="region"
+                tabindex="0"
+                aria-label="Table markdown"
+                class="my-1.5 overflow-x-auto rounded-2xl border border-[var(--sn-island-border)] bg-[var(--sn-surface)] px-4 py-3 text-[13.5px] leading-relaxed font-mono text-[var(--sn-ink)] whitespace-pre"
+              >{block.content}</pre>
             {:else if block.type === 'CODE'}
               {@const parsedCode = parseCodeBlock(block.content, block.properties)}
               {@const currentLang = parsedCode.language ?? 'plain'}

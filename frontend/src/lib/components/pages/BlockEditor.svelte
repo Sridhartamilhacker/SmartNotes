@@ -24,6 +24,13 @@
   import { createCommitGuard } from '../../utils/commitGuard';
   import { parseMarkdownToBlocks } from '../../utils/markdownBlocks';
   import {
+    DEFAULT_COL_WIDTH,
+    createDefaultTable,
+    parseTableContent,
+    serializeTableContent,
+    withTableProperties,
+  } from '../../utils/tableModel';
+  import {
     BLOCK_TYPE_LABELS,
     detectSlashQuery,
     filterSlashCommands,
@@ -156,10 +163,64 @@
     }
   }
 
+  function buildTableSeed(existingText: string): { content: string; properties: BlockProperties } {
+    const parsed = parseTableContent(existingText);
+    const defaultTable = createDefaultTable();
+    const preserved = existingText.trim();
+
+    if (parsed) {
+      return {
+        content: serializeTableContent(parsed),
+        properties: withTableProperties(initialProperties, {
+          columnWidths: Array.from({ length: parsed.headers.length }, () => DEFAULT_COL_WIDTH),
+          hasHeaderRow: true,
+        }),
+      };
+    }
+
+    if (preserved) {
+      defaultTable.model.rows[0][0] = preserved;
+    }
+
+    return {
+      content: serializeTableContent(defaultTable.model),
+      properties: withTableProperties(initialProperties, defaultTable.properties),
+    };
+  }
+
+  async function commitImmediateTable(existingText: string) {
+    if (saving || !commitGuard.begin()) return;
+    const seed = buildTableSeed(existingText);
+
+    try {
+      const result = await onCommit({
+        type: 'TABLE',
+        content: seed.content,
+        properties: seed.properties,
+        continueToNext: false,
+      });
+      const succeeded = result !== false;
+      commitGuard.complete(succeeded);
+      if (succeeded) {
+        draftContent = '';
+        if (richEl) richEl.innerHTML = '';
+      }
+    } catch (err) {
+      commitGuard.complete(false);
+      throw err;
+    }
+  }
+
   // Initialize editor DOM & focus on mount.
   $effect(() => {
     draftType = initialType;
-    draftContent = initialType === 'DIVIDER' ? '---' : initialContent;
+    if (initialType === 'DIVIDER') {
+      draftContent = '---';
+    } else if (initialType === 'TABLE' && !parseTableContent(initialContent)) {
+      draftContent = buildTableSeed(initialContent).content;
+    } else {
+      draftContent = initialContent;
+    }
     draftLanguage = initialLanguage || getCodeLanguageProperty(initialProperties) || '';
     draftImageAlt = getImageAltProperty(initialProperties) ?? '';
     draftCalloutTitle = getCalloutTitleProperty(initialProperties) ?? '';
@@ -230,6 +291,15 @@
       } else {
         draftContent = stripSlashToken(draftContent, slashMatch);
       }
+    }
+
+    if (item.type === 'TABLE') {
+      slashMatch = null;
+      slashManual = false;
+      slashIndex = 0;
+      const existing = mode === 'create' ? '' : prevType === 'DIVIDER' ? '' : draftContent;
+      void commitImmediateTable(existing);
+      return;
     }
 
     if (item.type === 'DIVIDER') {
@@ -374,6 +444,15 @@
       nextProperties = Object.keys(updated).length > 0 || initialProperties ? updated : null;
     } else if (submittedType === 'TODO') {
       nextProperties = withTodoCheckedProperty(baseProperties, getTodoCheckedProperty(baseProperties));
+    } else if (submittedType === 'TABLE') {
+      const parsed = parseTableContent(submittedContent);
+      if (parsed && !Array.isArray(baseProperties?.columnWidths)) {
+        const widths = Array.from({ length: parsed.headers.length }, () => DEFAULT_COL_WIDTH);
+        nextProperties = withTableProperties(baseProperties, {
+          columnWidths: widths,
+          hasHeaderRow: true,
+        });
+      }
     }
 
     try {
