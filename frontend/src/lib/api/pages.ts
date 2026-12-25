@@ -1,4 +1,22 @@
-export type BlockType = 'H1' | 'H2' | 'H3' | 'H4' | 'H5' | 'IMAGE' | 'CODE' | 'TEXT';
+export type BlockType =
+  | 'TEXT'
+  | 'H1'
+  | 'H2'
+  | 'H3'
+  | 'H4'
+  | 'H5'
+  | 'H6'
+  | 'BULLETED_LIST'
+  | 'NUMBERED_LIST'
+  | 'TODO'
+  | 'QUOTE'
+  | 'CODE'
+  | 'DIVIDER'
+  | 'TABLE'
+  | 'IMAGE'
+  | 'CALLOUT';
+
+export type BlockProperties = Record<string, unknown>;
 
 export interface PageResponse {
   id: number;
@@ -36,6 +54,11 @@ export interface TrashPageResponse {
   deletedAt: string;
 }
 
+export interface ExportedFile {
+  fileName: string;
+  blob: Blob;
+}
+
 export interface SpringPage<T> {
   content: T[];
   totalElements: number;
@@ -49,6 +72,7 @@ export interface BlockResponse {
   parentBlockId: number | null;
   type: BlockType;
   content: string;
+  properties: BlockProperties | null;
   sortOrder: number;
   createdAt: string;
   updateAt: string;
@@ -153,12 +177,14 @@ export interface BlockCreationRequest {
   parentId?: number | null;
   type: BlockType;
   content: string;
+  properties?: BlockProperties | null;
   sortOrder?: number | null;
 }
 
 export interface BlockUpdateRequest {
   type?: BlockType | null;
   content?: string | null;
+  properties?: BlockProperties | null;
   parentBlockId?: number | null;
   sortOrder?: number | null;
 }
@@ -384,6 +410,56 @@ export async function restoreTrashPage(
 }
 
 /**
+ * Extracts a safe download filename from a Content-Disposition header,
+ * supporting RFC 5987 `filename*=UTF-8''...` and quoted/unquoted `filename=...`.
+ */
+export function parseContentDispositionFileName(
+  header: string | null,
+  fallback = 'note.md',
+): string {
+  if (!header) return fallback;
+
+  const utf8Match = header.match(/filename\*\s*=\s*UTF-8''([^;\r\n]+)/i);
+  if (utf8Match?.[1]) {
+    try {
+      const decoded = decodeURIComponent(utf8Match[1].trim().replace(/^"|"$/g, ''));
+      if (decoded) return decoded;
+    } catch {
+      // Fall through to plain filename parameter
+    }
+  }
+
+  const plainMatch = header.match(/filename\s*=\s*(?:"([^"]+)"|([^;\r\n]+))/i);
+  const candidate = (plainMatch?.[1] ?? plainMatch?.[2] ?? '').trim();
+  return candidate || fallback;
+}
+
+/** GET /api/{userId}/pages/{pageId}/export — exports a page as a downloadable Markdown file. */
+export async function exportPageMarkdown(
+  pageId: number,
+  userId: number = DEFAULT_USER_ID,
+  signal?: AbortSignal,
+): Promise<ExportedFile> {
+  const response = await fetch(`${API_BASE}/api/${userId}/pages/${pageId}/export`, {
+    signal,
+    headers: {
+      Accept: 'text/markdown, application/json',
+    },
+  });
+
+  if (!response.ok) {
+    await throwResponseError(response);
+  }
+
+  const fileName = parseContentDispositionFileName(
+    response.headers.get('Content-Disposition'),
+    `note-${pageId}.md`,
+  );
+  const blob = await response.blob();
+  return { fileName, blob };
+}
+
+/**
  * Transport seam for workspace data operations (HTTP in production, in-memory in tests).
  */
 export interface WorkspaceGateway {
@@ -415,6 +491,7 @@ export interface WorkspaceGateway {
     signal?: AbortSignal,
   ): Promise<SpringPage<TrashPageResponse>>;
   restoreTrashPage(pageId: number, userId?: number): Promise<void>;
+  exportPageMarkdown(pageId: number, userId?: number, signal?: AbortSignal): Promise<ExportedFile>;
 }
 
 export const httpWorkspaceGateway: WorkspaceGateway = {
@@ -436,4 +513,5 @@ export const httpWorkspaceGateway: WorkspaceGateway = {
   searchPagesByKeyword,
   fetchTrashPages,
   restoreTrashPage,
+  exportPageMarkdown,
 };

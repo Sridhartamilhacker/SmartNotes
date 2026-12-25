@@ -13,6 +13,7 @@ This file preserves persistent context across all chat sessions for the **SmartN
 - **Working Style:** Move **slowly and deliberately**, one day / one user story at a time.
 - **Communication Language:** Always reply in **Tanglish** (Tamil written using the English alphabet), even when the user types in English. Keep technical terms, code snippets, file paths, and identifiers in English as usual.
 - **Web Research Rule (Sub-Agent Delegation):** Whenever researching anything on the internet (web searches, online docs, external references), **always spawn a sub-agent** to perform the research and return the findings to the main agent rather than running internet searches directly in the main conversation.
+- **Orchestrator & Sub-Agent Workflow Rule:** When syncing or building features across backend and frontend, **delegate to separate sub-agents** — one sub-agent strictly for **backend inspection** (read-only analysis of entities, enums, DTOs, controllers, formatters, and migrations) and a separate sub-agent for **frontend implementation** (editing `frontend/`, running checks/tests). The main agent coordinates both sub-agents, reviews their outputs, and communicates with the user.
 
 ---
 

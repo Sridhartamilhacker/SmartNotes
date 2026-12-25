@@ -498,22 +498,135 @@ function detectCodeLanguage(code: string): string | null {
   return null;
 }
 
+function getStringProperty(
+  properties: Record<string, unknown> | null | undefined,
+  key: string,
+  lowercase = false,
+): string | null {
+  const raw = properties?.[key];
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  return lowercase ? trimmed.toLowerCase() : trimmed;
+}
+
+function withStringProperty(
+  existing: Record<string, unknown> | null | undefined,
+  key: string,
+  value: string | null,
+  lowercase = false,
+): Record<string, unknown> {
+  const next: Record<string, unknown> = { ...(existing ?? {}) };
+  const trimmed = value?.trim() ?? '';
+  const normalized = lowercase ? trimmed.toLowerCase() : trimmed;
+  if (normalized) {
+    next[key] = normalized;
+  } else {
+    delete next[key];
+  }
+  return next;
+}
+
 /**
- * Extracts optional fenced language metadata (```lang\n...) from a CODE block,
- * falling back to lightweight language detection when unfenced.
+ * Extracts normalized `language` metadata from a block's `properties` JSON map.
  */
-export function parseCodeBlock(content: string): ParsedCodeBlock {
+export function getCodeLanguageProperty(
+  properties?: Record<string, unknown> | null,
+): string | null {
+  return getStringProperty(properties, 'language', true);
+}
+
+/**
+ * Returns a new properties map with `language` set or removed while preserving other keys.
+ * Returns `{}` when the last key is removed so backend `PATCH` clears stored JSON (`NULL`).
+ */
+export function withCodeLanguageProperty(
+  existing: Record<string, unknown> | null | undefined,
+  language: string | null,
+): Record<string, unknown> {
+  return withStringProperty(existing, 'language', language, true);
+}
+
+/**
+ * Extracts optional `alt` text metadata from an IMAGE block's `properties` map.
+ */
+export function getImageAltProperty(
+  properties?: Record<string, unknown> | null,
+): string | null {
+  return getStringProperty(properties, 'alt');
+}
+
+/**
+ * Returns a new properties map with `alt` set or removed while preserving other keys.
+ * Returns `{}` when the last key is removed so backend `PATCH` clears stored JSON (`NULL`).
+ */
+export function withImageAltProperty(
+  existing: Record<string, unknown> | null | undefined,
+  alt: string | null,
+): Record<string, unknown> {
+  return withStringProperty(existing, 'alt', alt);
+}
+
+/**
+ * Extracts optional `title` metadata from a CALLOUT block's `properties` map.
+ */
+export function getCalloutTitleProperty(
+  properties?: Record<string, unknown> | null,
+): string | null {
+  return getStringProperty(properties, 'title');
+}
+
+/**
+ * Returns a new properties map with `title` set or removed while preserving other keys.
+ * Returns `{}` when the last key is removed so backend `PATCH` clears stored JSON (`NULL`).
+ */
+export function withCalloutTitleProperty(
+  existing: Record<string, unknown> | null | undefined,
+  title: string | null,
+): Record<string, unknown> {
+  return withStringProperty(existing, 'title', title);
+}
+
+/**
+ * Extracts boolean `checked` state from a TODO block's `properties` map (defaults to `false`).
+ */
+export function getTodoCheckedProperty(
+  properties?: Record<string, unknown> | null,
+): boolean {
+  return properties?.checked === true;
+}
+
+/**
+ * Returns a new properties map with `checked` set while preserving other keys.
+ */
+export function withTodoCheckedProperty(
+  existing: Record<string, unknown> | null | undefined,
+  checked: boolean,
+): Record<string, unknown> {
+  return { ...(existing ?? {}), checked: Boolean(checked) };
+}
+
+/**
+ * Resolves a CODE block's language and raw code. Prefers `properties.language`,
+ * unwraps legacy fenced content (` ```lang\n...\n``` `), and falls back to
+ * lightweight auto-detection when no language is stored.
+ */
+export function parseCodeBlock(
+  content: string,
+  properties?: Record<string, unknown> | null,
+): ParsedCodeBlock {
+  const propLang = getCodeLanguageProperty(properties);
   const match = content.match(FENCED_CODE_RE);
   if (match) {
-    const lang = match[1]?.trim().toLowerCase() || null;
+    const fenceLang = match[1]?.trim().toLowerCase() || null;
     const code = match[2] ?? '';
     return {
-      language: lang ?? detectCodeLanguage(code),
+      language: propLang ?? fenceLang ?? detectCodeLanguage(code),
       code,
     };
   }
   return {
-    language: detectCodeLanguage(content),
+    language: propLang ?? detectCodeLanguage(content),
     code: content,
   };
 }

@@ -87,6 +87,7 @@ function createInMemoryGateway(): WorkspaceGateway {
         parentBlockId: payload.parentId ?? null,
         type: payload.type,
         content: payload.content,
+        properties: payload.properties ?? null,
         sortOrder: payload.sortOrder ?? 0,
         createdAt: '2026-12-18T00:00:00Z',
         updateAt: '2026-12-18T00:00:00Z',
@@ -99,6 +100,12 @@ function createInMemoryGateway(): WorkspaceGateway {
       const target = list.find((b) => b.id === blockId)!;
       if (payload.type) target.type = payload.type;
       if (payload.content !== undefined && payload.content !== null) target.content = payload.content;
+      if (payload.properties !== undefined) {
+        target.properties =
+          payload.properties && Object.keys(payload.properties).length > 0
+            ? { ...payload.properties }
+            : null;
+      }
       if (payload.sortOrder !== undefined && payload.sortOrder !== null) target.sortOrder = payload.sortOrder;
       return { ...target };
     },
@@ -198,6 +205,15 @@ function createInMemoryGateway(): WorkspaceGateway {
           updatedAt: '2026-12-21T08:05:00Z',
         });
       }
+    },
+    async exportPageMarkdown(pageId: number) {
+      const page = pages.find((p) => p.id === pageId);
+      if (!page) throw new Error(`Page ${pageId} not found`);
+      const body = `# ${page.title}\n\n`;
+      return {
+        fileName: `${page.title}.md`,
+        blob: new Blob([body], { type: 'text/markdown; charset=utf-8' }),
+      };
     },
   };
 }
@@ -303,5 +319,20 @@ describe('WorkspaceStore (via InMemoryGateway)', () => {
 
     store.clearHighlightedBlock();
     expect(store.highlightedBlockId).toBeNull();
+  });
+
+  it('exports a page and resets exportingPageId afterwards', async () => {
+    const store = createWorkspaceStore(createInMemoryGateway());
+    await store.loadRootPages();
+
+    const ok = await store.exportPage(1);
+    expect(ok).toBe(true);
+    expect(store.exportingPageId).toBeNull();
+    expect(store.pageActionError).toBeNull();
+
+    const missing = await store.exportPage(999);
+    expect(missing).toBe(false);
+    expect(store.exportingPageId).toBeNull();
+    expect(store.pageActionError).toContain('999');
   });
 });

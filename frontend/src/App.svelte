@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Moon, RefreshCw, Sun, X } from '@lucide/svelte';
+  import { Download, LoaderCircle, Moon, RefreshCw, Sun, X } from '@lucide/svelte';
   import { themeStore } from './lib/theme.svelte';
   import { workspaceStore } from './lib/stores/workspace.svelte';
   import Sidebar from './lib/components/sidebar/Sidebar.svelte';
@@ -25,7 +25,7 @@
       return;
     }
     if (event.key === 'Escape') {
-      if (workspaceStore.quickSearchOpen || workspaceStore.trashOpen) {
+      if (workspaceStore.quickSearchOpen || workspaceStore.trashOpen || workspaceStore.openPageMenuId !== null) {
         return;
       }
       if (workspaceStore.sidebarHoverOpen) {
@@ -66,6 +66,24 @@
               Edited {formatTimestamp(workspaceStore.selectedPage.updatedAt)}
             </span>
           {/if}
+
+          <button
+            type="button"
+            onclick={() => {
+              const active = workspaceStore.selectedPage;
+              if (active) void workspaceStore.exportPage(active.id);
+            }}
+            disabled={workspaceStore.exportingPageId !== null}
+            aria-label="Export page as Markdown"
+            title="Export as Markdown"
+            class="sn-btn sn-btn-ghost !min-h-9 !min-w-9 !p-2"
+          >
+            {#if workspaceStore.exportingPageId === workspaceStore.selectedPage.id}
+              <LoaderCircle class="h-4 w-4 animate-spin" aria-hidden="true" />
+            {:else}
+              <Download class="h-4 w-4" aria-hidden="true" />
+            {/if}
+          </button>
 
           <button
             type="button"

@@ -1,13 +1,24 @@
 <script lang="ts">
-  import { Check, Copy, GripVertical, Image as ImageIcon, Trash2 } from '@lucide/svelte';
+  import { Check, Copy, GripVertical, Image as ImageIcon, Info, Trash2 } from '@lucide/svelte';
   import type {
     BlockCreationRequest,
+    BlockProperties,
     BlockResponse,
     BlockType,
     BlockUpdateRequest,
   } from '../../api/pages';
   import { CODE_LANGUAGE_OPTIONS, highlightCode } from '../../utils/codeHighlight';
-  import { composeCodeBlock, parseCodeBlock, parseInlineSegments } from '../../utils/inlineFormat';
+  import {
+    getCalloutTitleProperty,
+    getImageAltProperty,
+    getTodoCheckedProperty,
+    parseCodeBlock,
+    parseInlineSegments,
+    withCodeLanguageProperty,
+    withTodoCheckedProperty,
+  } from '../../utils/inlineFormat';
+  import { parseMarkdownTable } from '../../utils/markdownBlocks';
+  import { isRichTextBlockType } from '../../utils/slashCommand';
   import { workspaceStore } from '../../stores/workspace.svelte';
   import BlockEditor from './BlockEditor.svelte';
 
@@ -81,9 +92,17 @@
     return () => clearTimeout(timer);
   });
 
-  function isRichTextBlockType(type: BlockType): boolean {
-    return type !== 'CODE' && type !== 'IMAGE';
-  }
+  const numberedListIndices = $derived.by(() => {
+    let counter = 0;
+    return blocks.map((block) => {
+      if (block.type === 'NUMBERED_LIST') {
+        counter += 1;
+        return counter;
+      }
+      counter = 0;
+      return 0;
+    });
+  });
 
   function isRenderableImageUrl(value: string): boolean {
     const trimmed = value.trim();
@@ -103,7 +122,18 @@
     if (!onUpdateBlock || savingBlock) return;
     await onUpdateBlock(block.id, {
       type: 'CODE',
-      content: composeCodeBlock(nextLang === 'plain' ? null : nextLang, code),
+      content: code,
+      properties: withCodeLanguageProperty(block.properties, nextLang === 'plain' ? null : nextLang),
+    });
+  }
+
+  async function handleToggleTodo(block: BlockResponse) {
+    if (!onUpdateBlock || savingBlock) return;
+    const nextChecked = !getTodoCheckedProperty(block.properties);
+    await onUpdateBlock(block.id, {
+      type: 'TODO',
+      content: block.content,
+      properties: withTodoCheckedProperty(block.properties, nextChecked),
     });
   }
 
@@ -149,24 +179,33 @@
 
   async function commitEdit(
     blockId: number,
-    payload: { type: BlockType; content: string },
-  ) {
-    if (!onUpdateBlock) return;
+    payload: { type: BlockType; content: string; properties?: BlockProperties | null },
+  ): Promise<boolean> {
+    if (!onUpdateBlock) return false;
     const updated = await onUpdateBlock(blockId, {
       type: payload.type,
       content: payload.content,
+      properties: payload.properties,
     });
     if (updated) {
       editingBlockId = null;
       editInitialSelection = undefined;
+      return true;
     }
+    return false;
   }
 
-  async function commitSlot(payload: { type: BlockType; content: string; continueToNext: boolean }) {
-    if (!onCreateBlock) return;
+  async function commitSlot(payload: {
+    type: BlockType;
+    content: string;
+    properties?: BlockProperties | null;
+    continueToNext: boolean;
+  }): Promise<boolean> {
+    if (!onCreateBlock) return false;
     const created = await onCreateBlock({
       type: payload.type,
       content: payload.content,
+      properties: payload.properties,
       sortOrder: nextSortOrder(),
     });
     if (created) {
@@ -175,13 +214,20 @@
       } else {
         activeSlotIndex = null;
       }
+      return true;
     }
+    return false;
   }
 
   async function handleEditPasteBlocks(
     block: BlockResponse,
-    parsedBlocks: Array<{ type: BlockType; content: string }>,
-    current: { type: BlockType; content: string; hasExistingText: boolean },
+    parsedBlocks: Array<{ type: BlockType; content: string; properties?: BlockProperties | null }>,
+    current: {
+      type: BlockType;
+      content: string;
+      properties?: BlockProperties | null;
+      hasExistingText: boolean;
+    },
   ) {
     if (!onCreateBlocks || !onUpdateBlock) return;
     let remaining = parsedBlocks;
@@ -190,13 +236,22 @@
       await onUpdateBlock(block.id, {
         type: parsedBlocks[0].type,
         content: parsedBlocks[0].content,
+        properties: parsedBlocks[0].properties ?? {},
       });
       remaining = parsedBlocks.slice(1);
     } else if (parsedBlocks[0].type === 'TEXT') {
-      await onUpdateBlock(block.id, { type: current.type, content: current.content });
+      await onUpdateBlock(block.id, {
+        type: current.type,
+        content: current.content,
+        properties: current.properties,
+      });
       remaining = parsedBlocks.slice(1);
     } else {
-      await onUpdateBlock(block.id, { type: current.type, content: current.content });
+      await onUpdateBlock(block.id, {
+        type: current.type,
+        content: current.content,
+        properties: current.properties,
+      });
     }
 
     if (remaining.length > 0) {
@@ -205,6 +260,7 @@
         remaining.map((item, idx) => ({
           type: item.type,
           content: item.content,
+          properties: item.properties ?? null,
           sortOrder: baseOrder + idx,
         })),
       );
@@ -223,18 +279,31 @@
   }
 
   async function handleSlotPasteBlocks(
-    parsedBlocks: Array<{ type: BlockType; content: string }>,
-    current: { type: BlockType; content: string; hasExistingText: boolean },
+    parsedBlocks: Array<{ type: BlockType; content: string; properties?: BlockProperties | null }>,
+    current: {
+      type: BlockType;
+      content: string;
+      properties?: BlockProperties | null;
+      hasExistingText: boolean;
+    },
   ) {
     if (!onCreateBlocks) return;
     const baseOrder = nextSortOrder();
     const toCreate = current.hasExistingText
-      ? [{ type: current.type, content: current.content.trim() }, ...parsedBlocks]
+      ? [
+          {
+            type: current.type,
+            content: current.content.trim(),
+            properties: current.properties ?? null,
+          },
+          ...parsedBlocks,
+        ]
       : parsedBlocks;
     await onCreateBlocks(
       toCreate.map((item, idx) => ({
         type: item.type,
         content: item.content,
+        properties: item.properties ?? null,
         sortOrder: baseOrder + idx,
       })),
     );
@@ -323,7 +392,7 @@
 {/snippet}
 
 <div bind:this={listEl} role="list" aria-label="Page blocks" class="space-y-1">
-  {#each blocks as block (block.id)}
+  {#each blocks as block, blockIdx (block.id)}
     <div
       role="listitem"
       data-block-id={block.id}
@@ -378,11 +447,13 @@
 
       <div class="min-w-0 flex-1">
         {#if editingBlockId === block.id}
-          {@const parsed = block.type === 'CODE' ? parseCodeBlock(block.content) : null}
+          {@const parsed =
+            block.type === 'CODE' ? parseCodeBlock(block.content, block.properties) : null}
           <BlockEditor
             mode="edit"
             initialType={block.type}
             initialContent={parsed ? parsed.code : block.content}
+            initialProperties={block.properties ?? null}
             initialLanguage={parsed?.language ?? ''}
             saving={savingBlock}
             initialSelection={editInitialSelection}
@@ -399,7 +470,10 @@
           <div
             role="button"
             tabindex="0"
-            onclick={() => startEditing(block)}
+            onclick={(e) => {
+              if ((e.target as Element | null)?.closest('[data-sn-todo-control]')) return;
+              startEditing(block);
+            }}
             oncontextmenu={(e) => handleRenderedContextMenu(e, block)}
             onkeydown={(e) => {
               if (e.key === 'Enter' || e.key === ' ') {
@@ -429,8 +503,138 @@
               <h6 class="text-sm font-semibold text-[var(--sn-muted)] pt-0.5">
                 {@render inlineText(block.content)}
               </h6>
+            {:else if block.type === 'H6'}
+              <h6 class="text-xs font-semibold uppercase tracking-wider text-[var(--sn-muted)] pt-0.5">
+                {@render inlineText(block.content)}
+              </h6>
+            {:else if block.type === 'BULLETED_LIST'}
+              <div class="flex items-start gap-2.5 py-0.5">
+                <span aria-hidden="true" class="mt-[0.68em] h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--sn-ink)]"></span>
+                <p class="min-w-0 flex-1 text-[15.5px] leading-[1.68] text-[var(--sn-ink)] whitespace-pre-wrap text-pretty">
+                  {@render inlineText(block.content)}
+                </p>
+              </div>
+            {:else if block.type === 'NUMBERED_LIST'}
+              <div class="flex items-start gap-2.5 py-0.5">
+                <span class="min-w-[1.5rem] shrink-0 text-right font-mono text-[14.5px] leading-[1.68] text-[var(--sn-muted)] select-none tabular-nums">
+                  {numberedListIndices[blockIdx]}.
+                </span>
+                <p class="min-w-0 flex-1 text-[15.5px] leading-[1.68] text-[var(--sn-ink)] whitespace-pre-wrap text-pretty">
+                  {@render inlineText(block.content)}
+                </p>
+              </div>
+            {:else if block.type === 'TODO'}
+              {@const isChecked = getTodoCheckedProperty(block.properties)}
+              {@const todoInputId = `sn-todo-${block.id}`}
+              {@const todoTextId = `sn-todo-text-${block.id}`}
+              <div class="flex items-start gap-2 py-0.5">
+                <label
+                  for={todoInputId}
+                  data-sn-todo-control=""
+                  class="inline-flex min-h-6 min-w-6 shrink-0 items-center justify-center -ms-1 -mt-0.5 cursor-pointer"
+                >
+                  <input
+                    id={todoInputId}
+                    type="checkbox"
+                    checked={isChecked}
+                    disabled={savingBlock || !onUpdateBlock}
+                    aria-labelledby={todoTextId}
+                    onclick={(e) => e.stopPropagation()}
+                    onkeydown={(e) => e.stopPropagation()}
+                    onchange={(e) => {
+                      e.stopPropagation();
+                      void handleToggleTodo(block);
+                    }}
+                    class="h-4 w-4 cursor-pointer rounded border border-[var(--sn-border)] accent-[var(--sn-accent)] disabled:cursor-not-allowed disabled:opacity-50"
+                  />
+                </label>
+                <p
+                  id={todoTextId}
+                  class={[
+                    'min-w-0 flex-1 text-[15.5px] leading-[1.68] whitespace-pre-wrap text-pretty transition-colors',
+                    isChecked ? 'line-through text-[var(--sn-muted)]' : 'text-[var(--sn-ink)]',
+                  ].join(' ')}
+                >
+                  {@render inlineText(block.content)}
+                </p>
+              </div>
+            {:else if block.type === 'QUOTE'}
+              <blockquote class="my-1 border-s-3 border-[var(--sn-accent)] ps-3.5 py-0.5 text-[15.5px] leading-[1.68] italic text-[var(--sn-muted)] whitespace-pre-wrap text-pretty">
+                {@render inlineText(block.content)}
+              </blockquote>
+            {:else if block.type === 'CALLOUT'}
+              {@const calloutTitle = getCalloutTitleProperty(block.properties)}
+              {@const calloutTitleId = `sn-callout-title-${block.id}`}
+              <div
+                role="note"
+                aria-labelledby={calloutTitle ? calloutTitleId : undefined}
+                aria-label={calloutTitle ? undefined : 'Callout'}
+                class="my-1.5 flex items-start gap-3 rounded-2xl border border-[var(--sn-island-border)] bg-[var(--sn-surface)] px-4 py-3"
+              >
+                <Info class="mt-0.5 h-4 w-4 shrink-0 text-[var(--sn-accent)]" aria-hidden="true" />
+                <div class="min-w-0 flex-1 space-y-0.5">
+                  {#if calloutTitle}
+                    <p id={calloutTitleId} class="text-sm font-semibold text-[var(--sn-ink)] leading-snug">{calloutTitle}</p>
+                  {/if}
+                  <p class="text-[15px] leading-[1.65] text-[var(--sn-ink)] whitespace-pre-wrap text-pretty">
+                    {@render inlineText(block.content)}
+                  </p>
+                </div>
+              </div>
+            {:else if block.type === 'DIVIDER'}
+              <div class="py-2">
+                <hr class="my-1 border-0 border-t border-[var(--sn-island-border)]" />
+              </div>
+            {:else if block.type === 'TABLE'}
+              {@const parsedTable = parseMarkdownTable(block.content)}
+              {#if parsedTable}
+                <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+                <div
+                  tabindex="0"
+                  role="region"
+                  aria-label="Data table"
+                  class="sn-table-wrapper my-1.5 rounded-2xl border border-[var(--sn-island-border)] bg-[var(--sn-bg)]"
+                >
+                  <table class="sn-table w-full text-left text-sm">
+                    <thead class="bg-[var(--sn-surface)]">
+                      <tr>
+                        {#each parsedTable.headers as header, hIdx (hIdx)}
+                          <th
+                            scope="col"
+                            class="border-b border-e border-[var(--sn-island-border)] last:border-e-0 px-3.5 py-2 text-xs font-semibold text-[var(--sn-ink)] bg-[var(--sn-surface)]"
+                          >
+                            {@render inlineText(header)}
+                          </th>
+                        {/each}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {#each parsedTable.rows as row, rIdx (rIdx)}
+                        <tr>
+                          {#each row as cell, cIdx (cIdx)}
+                            <td
+                              data-label={parsedTable.headers[cIdx] ?? ''}
+                              class="border-b border-e border-[var(--sn-island-border)] last:border-e-0 px-3.5 py-2 text-[var(--sn-ink)]"
+                            >
+                              {@render inlineText(cell)}
+                            </td>
+                          {/each}
+                        </tr>
+                      {/each}
+                    </tbody>
+                  </table>
+                </div>
+              {:else}
+                <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+                <pre
+                  role="region"
+                  tabindex="0"
+                  aria-label="Table markdown"
+                  class="my-1.5 overflow-x-auto rounded-2xl border border-[var(--sn-island-border)] bg-[var(--sn-surface)] px-4 py-3 text-[13.5px] leading-relaxed font-mono text-[var(--sn-ink)] whitespace-pre"
+                >{block.content}</pre>
+              {/if}
             {:else if block.type === 'CODE'}
-              {@const parsedCode = parseCodeBlock(block.content)}
+              {@const parsedCode = parseCodeBlock(block.content, block.properties)}
               {@const currentLang = parsedCode.language ?? 'plain'}
               <div class="my-1.5 overflow-hidden rounded-2xl border border-[var(--sn-island-border)] bg-[var(--sn-surface)]">
                 <div class="flex items-center justify-between px-4 pt-2.5 pb-1">
@@ -470,14 +674,21 @@
                     {/if}
                   </button>
                 </div>
-                <pre class="overflow-x-auto px-4 pb-4 pt-1 text-[14.5px] leading-relaxed font-mono text-[var(--sn-ink)]"><code>{#each highlightCode(parsedCode.code, parsedCode.language) as token, idx (idx)}{#if token.type === 'plain'}{token.text}{:else}<span class={`sn-syn-${token.type}`}>{token.text}</span>{/if}{/each}</code></pre>
+                <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+                <pre
+                  role="region"
+                  tabindex="0"
+                  aria-label={`${currentLang} code block`}
+                  class="overflow-x-auto px-4 pb-4 pt-1 text-[14.5px] leading-relaxed font-mono text-[var(--sn-ink)]"
+                ><code>{#each highlightCode(parsedCode.code, parsedCode.language) as token, idx (idx)}{#if token.type === 'plain'}{token.text}{:else}<span class={`sn-syn-${token.type}`}>{token.text}</span>{/if}{/each}</code></pre>
               </div>
             {:else if block.type === 'IMAGE'}
+              {@const imageAlt = getImageAltProperty(block.properties) ?? 'Page media block'}
               {#if isRenderableImageUrl(block.content)}
                 <figure class="my-1.5 overflow-hidden rounded-2xl bg-[var(--sn-surface)]">
                   <img
                     src={block.content.trim()}
-                    alt="Page media block"
+                    alt={imageAlt}
                     class="max-h-80 w-full object-cover"
                     loading="lazy"
                   />

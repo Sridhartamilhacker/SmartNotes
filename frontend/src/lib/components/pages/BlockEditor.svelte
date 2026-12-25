@@ -1,24 +1,33 @@
 <script lang="ts">
-  import { ChevronDown } from '@lucide/svelte';
-  import type { BlockType } from '../../api/pages';
+  import { ChevronDown, Info } from '@lucide/svelte';
+  import type { BlockProperties, BlockType } from '../../api/pages';
   import {
-    composeCodeBlock,
     deleteTextRangeInEditor,
     editorDomToMarkdown,
+    getCalloutTitleProperty,
     getCaretTextOffset,
+    getCodeLanguageProperty,
+    getImageAltProperty,
+    getTodoCheckedProperty,
     insertPlainTextAtSelection,
     markdownToEditorHtml,
     placeCaretAtEnd,
     restoreSelectionRange,
     setSelectionByTextOffsets,
     toggleRichTextFormat,
+    withCalloutTitleProperty,
+    withCodeLanguageProperty,
+    withImageAltProperty,
+    withTodoCheckedProperty,
     type InlineFormatKind,
   } from '../../utils/inlineFormat';
+  import { createCommitGuard } from '../../utils/commitGuard';
   import { parseMarkdownToBlocks } from '../../utils/markdownBlocks';
   import {
     BLOCK_TYPE_LABELS,
     detectSlashQuery,
     filterSlashCommands,
+    isRichTextBlockType,
     stripSlashToken,
     type SlashCommandItem,
     type SlashMatch,
@@ -30,17 +39,28 @@
     mode: 'edit' | 'create';
     initialType: BlockType;
     initialContent: string;
+    initialProperties?: BlockProperties | null;
     initialLanguage?: string;
     saving?: boolean;
     initialSelection?: {
       offsets?: { start: number; end: number };
       openFormatMenuAt?: { x: number; y: number };
     };
-    onCommit: (payload: { type: BlockType; content: string; continueToNext: boolean }) => Promise<void> | void;
+    onCommit: (payload: {
+      type: BlockType;
+      content: string;
+      properties?: BlockProperties | null;
+      continueToNext: boolean;
+    }) => Promise<boolean | void> | boolean | void;
     onCancel: () => void;
     onPasteBlocks?: (
-      items: Array<{ type: BlockType; content: string }>,
-      current: { type: BlockType; content: string; hasExistingText: boolean },
+      items: Array<{ type: BlockType; content: string; properties?: BlockProperties | null }>,
+      current: {
+        type: BlockType;
+        content: string;
+        properties?: BlockProperties | null;
+        hasExistingText: boolean;
+      },
     ) => Promise<void>;
   }
 
@@ -48,6 +68,7 @@
     mode,
     initialType,
     initialContent,
+    initialProperties = null,
     initialLanguage = '',
     saving = false,
     initialSelection,
@@ -59,9 +80,12 @@
   let draftType = $state<BlockType>('TEXT');
   let draftContent = $state('');
   let draftLanguage = $state('');
+  let draftImageAlt = $state('');
+  let draftCalloutTitle = $state('');
   let containerEl = $state<HTMLDivElement | null>(null);
   let textareaEl = $state<HTMLTextAreaElement | null>(null);
   let richEl = $state<HTMLDivElement | null>(null);
+  let dividerBtnEl = $state<HTMLButtonElement | null>(null);
   let slashMatch = $state<SlashMatch | null>(null);
   let slashManual = $state(false);
   let slashIndex = $state(0);
@@ -70,15 +94,33 @@
   const slashOpen = $derived(slashMatch !== null || slashManual);
   const slashQuery = $derived(slashMatch?.query ?? '');
   const filteredSlash = $derived(filterSlashCommands(slashQuery));
+  const isMultilineTextarea = $derived(draftType === 'CODE' || draftType === 'TABLE');
 
-  function isRichTextBlockType(type: BlockType): boolean {
-    return type !== 'CODE' && type !== 'IMAGE';
-  }
+  const commitGuard = createCommitGuard();
+
+  // Mount-only teardown guard so blur events fired while unmounting never re-commit.
+  $effect(() => {
+    return () => {
+      commitGuard.destroy();
+    };
+  });
 
   function isFocusInsideContainer(event: FocusEvent): boolean {
     return Boolean(
       containerEl && event.relatedTarget instanceof Node && containerEl.contains(event.relatedTarget),
     );
+  }
+
+  function handleBlur(event: FocusEvent) {
+    if (commitGuard.isLocked || saving || slashOpen || formatMenu) return;
+    if (!isFocusInsideContainer(event)) {
+      void commit(false);
+    }
+  }
+
+  function cancel() {
+    commitGuard.destroy();
+    onCancel();
   }
 
   function autoResize(el: HTMLTextAreaElement | null) {
@@ -99,8 +141,16 @@
         return 'text-base font-semibold leading-snug';
       case 'H5':
         return 'text-sm font-semibold text-[var(--sn-muted)]';
+      case 'H6':
+        return 'text-xs font-semibold uppercase tracking-wider text-[var(--sn-muted)]';
+      case 'QUOTE':
+        return 'text-[15.5px] leading-[1.68] italic text-[var(--sn-muted)] border-s-3 border-[var(--sn-accent)] ps-3.5';
+      case 'CALLOUT':
+        return 'text-[15px] leading-[1.65]';
       case 'CODE':
         return 'font-mono text-[14.5px] leading-relaxed';
+      case 'TABLE':
+        return 'font-mono text-[13.5px] leading-relaxed';
       default:
         return 'text-[15.5px] leading-[1.68]';
     }
@@ -109,11 +159,15 @@
   // Initialize editor DOM & focus on mount.
   $effect(() => {
     draftType = initialType;
-    draftContent = initialContent;
-    draftLanguage = initialLanguage;
+    draftContent = initialType === 'DIVIDER' ? '---' : initialContent;
+    draftLanguage = initialLanguage || getCodeLanguageProperty(initialProperties) || '';
+    draftImageAlt = getImageAltProperty(initialProperties) ?? '';
+    draftCalloutTitle = getCalloutTitleProperty(initialProperties) ?? '';
 
     queueMicrotask(() => {
-      if (isRichTextBlockType(initialType) && richEl) {
+      if (initialType === 'DIVIDER' && dividerBtnEl) {
+        dividerBtnEl.focus();
+      } else if (isRichTextBlockType(initialType) && richEl) {
         richEl.innerHTML = initialContent ? markdownToEditorHtml(initialContent) : '';
         richEl.focus();
         if (initialSelection?.offsets) {
@@ -165,7 +219,8 @@
   }
 
   function selectSlashItem(item: SlashCommandItem) {
-    const wasRich = isRichTextBlockType(draftType);
+    const prevType = draftType;
+    const wasRich = isRichTextBlockType(prevType);
     const willBeRich = isRichTextBlockType(item.type);
 
     if (slashMatch) {
@@ -177,13 +232,21 @@
       }
     }
 
+    if (item.type === 'DIVIDER') {
+      draftContent = '---';
+    } else if (prevType === 'DIVIDER' && draftContent.trim() === '---') {
+      draftContent = '';
+    }
+
     draftType = item.type;
     slashMatch = null;
     slashManual = false;
     slashIndex = 0;
 
     queueMicrotask(() => {
-      if (willBeRich && richEl) {
+      if (item.type === 'DIVIDER' && dividerBtnEl) {
+        dividerBtnEl.focus();
+      } else if (willBeRich && richEl) {
         if (!wasRich) {
           richEl.innerHTML = markdownToEditorHtml(draftContent);
         }
@@ -248,6 +311,7 @@
       await onPasteBlocks(parsedBlocks, {
         type: draftType,
         content: draftContent,
+        properties: initialProperties,
         hasExistingText,
       });
       return;
@@ -275,20 +339,60 @@
   }
 
   async function commit(continueToNext = false) {
-    if (saving) return;
-    if (isRichTextBlockType(draftType) && richEl) {
+    if (saving || !commitGuard.canCommit) return;
+    if (draftType === 'DIVIDER') {
+      draftContent = '---';
+    } else if (isRichTextBlockType(draftType) && richEl) {
       draftContent = editorDomToMarkdown(richEl);
     }
+
     const trimmed = draftContent.trim();
     if (!trimmed) {
-      if (!continueToNext) onCancel();
+      if (!continueToNext) cancel();
       return;
     }
 
-    const content =
-      draftType === 'CODE' ? composeCodeBlock(draftLanguage, draftContent) : draftContent;
+    if (!commitGuard.begin()) return;
 
-    await onCommit({ type: draftType, content, continueToNext });
+    const submittedType = draftType;
+    const submittedContent = submittedType === 'DIVIDER' ? '---' : draftContent;
+
+    let baseProperties = initialProperties;
+    if (submittedType !== 'CODE' && initialType === 'CODE' && initialProperties && 'language' in initialProperties) {
+      baseProperties = withCodeLanguageProperty(initialProperties, null);
+    }
+
+    let nextProperties: BlockProperties | null | undefined = baseProperties;
+    if (submittedType === 'CODE') {
+      const updated = withCodeLanguageProperty(baseProperties, draftLanguage);
+      nextProperties = Object.keys(updated).length > 0 || initialProperties ? updated : null;
+    } else if (submittedType === 'IMAGE') {
+      const updated = withImageAltProperty(baseProperties, draftImageAlt);
+      nextProperties = Object.keys(updated).length > 0 || initialProperties ? updated : null;
+    } else if (submittedType === 'CALLOUT') {
+      const updated = withCalloutTitleProperty(baseProperties, draftCalloutTitle);
+      nextProperties = Object.keys(updated).length > 0 || initialProperties ? updated : null;
+    } else if (submittedType === 'TODO') {
+      nextProperties = withTodoCheckedProperty(baseProperties, getTodoCheckedProperty(baseProperties));
+    }
+
+    try {
+      const result = await onCommit({
+        type: submittedType,
+        content: submittedContent,
+        properties: nextProperties,
+        continueToNext,
+      });
+      const succeeded = result !== false;
+      commitGuard.complete(succeeded);
+      if (succeeded) {
+        draftContent = '';
+        if (richEl) richEl.innerHTML = '';
+      }
+    } catch (err) {
+      commitGuard.complete(false);
+      throw err;
+    }
   }
 
   function handleKeydown(event: KeyboardEvent) {
@@ -322,7 +426,7 @@
       return;
     }
 
-    if (event.key === 'Enter' && !event.shiftKey && draftType !== 'CODE') {
+    if (event.key === 'Enter' && !event.shiftKey && !isMultilineTextarea) {
       event.preventDefault();
       void commit(mode === 'create');
     } else if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
@@ -331,7 +435,7 @@
     } else if (event.key === 'Escape') {
       event.preventDefault();
       event.stopPropagation();
-      onCancel();
+      cancel();
     }
   }
 </script>
@@ -364,11 +468,7 @@
         aria-label="Programming language"
         placeholder="Language (e.g. java, ts)"
         disabled={saving}
-        onblur={(e) => {
-          if (!isFocusInsideContainer(e) && !slashOpen && !formatMenu) {
-            void commit(false);
-          }
-        }}
+        onblur={handleBlur}
         onkeydown={(e) => {
           if (e.key === 'Enter') {
             e.preventDefault();
@@ -376,61 +476,131 @@
           } else if (e.key === 'Escape') {
             e.preventDefault();
             e.stopPropagation();
-            onCancel();
+            cancel();
           }
         }}
         class="w-40 rounded-full border border-[var(--sn-border)] bg-[var(--sn-bg)] px-2.5 py-0.5 text-[11px] font-mono text-[var(--sn-ink)] placeholder:text-[var(--sn-muted)] focus:outline-none"
+      />
+    {:else if draftType === 'IMAGE'}
+      <input
+        bind:value={draftImageAlt}
+        type="text"
+        aria-label="Image alt text"
+        placeholder="Alt text (optional)"
+        disabled={saving}
+        onblur={handleBlur}
+        onkeydown={(e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            textareaEl?.focus();
+          } else if (e.key === 'Escape') {
+            e.preventDefault();
+            e.stopPropagation();
+            cancel();
+          }
+        }}
+        class="w-48 rounded-full border border-[var(--sn-border)] bg-[var(--sn-bg)] px-2.5 py-0.5 text-[11px] text-[var(--sn-ink)] placeholder:text-[var(--sn-muted)] focus:outline-none"
+      />
+    {:else if draftType === 'CALLOUT'}
+      <input
+        bind:value={draftCalloutTitle}
+        type="text"
+        aria-label="Callout title"
+        placeholder="Title (optional)"
+        disabled={saving}
+        onblur={handleBlur}
+        onkeydown={(e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            richEl?.focus();
+          } else if (e.key === 'Escape') {
+            e.preventDefault();
+            e.stopPropagation();
+            cancel();
+          }
+        }}
+        class="w-48 rounded-full border border-[var(--sn-border)] bg-[var(--sn-bg)] px-2.5 py-0.5 text-[11px] text-[var(--sn-ink)] placeholder:text-[var(--sn-muted)] focus:outline-none"
       />
     {/if}
 
     <span class="ms-auto text-[11px] text-[var(--sn-muted)]">
       Type <kbd class="rounded bg-[var(--sn-chip-bg)] px-1 py-0.5 text-[10px]">/</kbd> for types ·
-      {draftType === 'CODE' ? 'Ctrl/Cmd+Enter' : 'Enter'} to {mode === 'edit' ? 'save' : 'add'}
+      {isMultilineTextarea ? 'Ctrl/Cmd+Enter' : 'Enter'} to {mode === 'edit' ? 'save' : 'add'}
     </span>
   </div>
 
-  {#if isRichTextBlockType(draftType)}
-    <div
-      bind:this={richEl}
-      contenteditable={!saving}
-      role="textbox"
-      tabindex="0"
-      aria-multiline="true"
-      aria-label={mode === 'edit' ? 'Edit block content' : 'Write block content'}
-      data-sn-rich-editor=""
-      data-placeholder={mode === 'edit'
-        ? "Write something, or type '/' for commands…"
-        : "Type '/' for commands, or start writing…"}
-      oninput={syncRichState}
-      onclick={syncRichState}
-      onpaste={handleRichPaste}
-      oncontextmenu={handleRichContextMenu}
-      onblur={(e) => {
-        if (!isFocusInsideContainer(e) && !slashOpen && !formatMenu) {
-          void commit(false);
-        }
-      }}
-      onkeydown={handleKeydown}
-      class={[
-        'w-full whitespace-pre-wrap break-words bg-transparent text-[var(--sn-ink)] focus:outline-none',
-        getEditorTypographyClass(draftType),
-      ].join(' ')}
-    ></div>
+  {#if draftType === 'DIVIDER'}
+    <div class="flex items-center gap-3 py-1.5">
+      <hr class="flex-1 border-0 border-t border-[var(--sn-island-border)]" />
+      <button
+        bind:this={dividerBtnEl}
+        type="button"
+        disabled={saving}
+        onblur={handleBlur}
+        onkeydown={handleKeydown}
+        onclick={() => void commit(mode === 'create')}
+        class="sn-btn sn-btn-primary !min-h-6 !px-2.5 !text-[11px]"
+      >
+        {mode === 'edit' ? 'Save divider' : 'Add divider'}
+      </button>
+    </div>
+  {:else if isRichTextBlockType(draftType)}
+    <div class="flex items-start gap-2.5">
+      {#if draftType === 'BULLETED_LIST'}
+        <span aria-hidden="true" class="mt-[0.68em] h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--sn-ink)]"></span>
+      {:else if draftType === 'NUMBERED_LIST'}
+        <span aria-hidden="true" class="mt-[0.05em] min-w-[1.25rem] shrink-0 text-right font-mono text-[14.5px] leading-[1.68] text-[var(--sn-muted)] select-none">
+          1.
+        </span>
+      {:else if draftType === 'TODO'}
+        <span
+          aria-hidden="true"
+          class={[
+            'mt-[0.35em] inline-block h-4 w-4 shrink-0 rounded border border-[var(--sn-border)]',
+            getTodoCheckedProperty(initialProperties) ? 'bg-[var(--sn-accent)] border-[var(--sn-accent)]' : 'bg-[var(--sn-bg)]',
+          ].join(' ')}
+        ></span>
+      {:else if draftType === 'CALLOUT'}
+        <Info class="mt-1 h-4 w-4 shrink-0 text-[var(--sn-accent)]" aria-hidden="true" />
+      {/if}
+      <div
+        bind:this={richEl}
+        contenteditable={!saving}
+        role="textbox"
+        tabindex="0"
+        aria-multiline="true"
+        aria-label={mode === 'edit' ? 'Edit block content' : 'Write block content'}
+        data-sn-rich-editor=""
+        data-placeholder={mode === 'edit'
+          ? "Write something, or type '/' for commands…"
+          : "Type '/' for commands, or start writing…"}
+        oninput={syncRichState}
+        onclick={syncRichState}
+        onpaste={handleRichPaste}
+        oncontextmenu={handleRichContextMenu}
+        onblur={handleBlur}
+        onkeydown={handleKeydown}
+        class={[
+          'min-w-0 flex-1 whitespace-pre-wrap break-words bg-transparent text-[var(--sn-ink)] focus:outline-none',
+          getEditorTypographyClass(draftType),
+        ].join(' ')}
+      ></div>
+    </div>
   {:else}
     <textarea
       bind:this={textareaEl}
       bind:value={draftContent}
-      rows="1"
+      rows={draftType === 'TABLE' ? 3 : 1}
       aria-label={mode === 'edit' ? 'Edit block content' : 'Write block content'}
-      placeholder={draftType === 'IMAGE' ? 'Paste image URL…' : "Type '/' for commands, or start writing…"}
+      placeholder={draftType === 'IMAGE'
+        ? 'Paste image URL…'
+        : draftType === 'TABLE'
+          ? '| Column 1 | Column 2 |\n| --- | --- |\n| Cell 1 | Cell 2 |'
+          : "Type '/' for commands, or start writing…"}
       disabled={saving}
       oninput={updateTextareaSlashState}
       onclick={updateTextareaSlashState}
-      onblur={(e) => {
-        if (!isFocusInsideContainer(e) && !slashOpen && !formatMenu) {
-          void commit(false);
-        }
-      }}
+      onblur={handleBlur}
       onkeydown={handleKeydown}
       class={[
         'w-full resize-none overflow-hidden bg-transparent text-[var(--sn-ink)] placeholder:text-[var(--sn-muted)] focus:outline-none',

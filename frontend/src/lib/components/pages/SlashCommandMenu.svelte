@@ -1,5 +1,22 @@
 <script lang="ts">
-  import { Code, Heading1, Heading2, Heading3, Heading4, Heading5, Image as ImageIcon, Type } from '@lucide/svelte';
+  import {
+    Code,
+    Heading1,
+    Heading2,
+    Heading3,
+    Heading4,
+    Heading5,
+    Heading6,
+    Image as ImageIcon,
+    Info,
+    List,
+    ListOrdered,
+    Minus,
+    Quote,
+    SquareCheck,
+    Table,
+    Type,
+  } from '@lucide/svelte';
   import { filterSlashCommands, type SlashCommandItem } from '../../utils/slashCommand';
 
   interface Props {
@@ -26,7 +43,7 @@
   {#if items.length === 0}
     <p class="px-2.5 py-2 text-xs text-[var(--sn-muted)] italic">No matching block type</p>
   {:else}
-    <div class="max-h-60 overflow-y-auto space-y-0.5">
+    <div class="max-h-72 overflow-y-auto space-y-0.5">
       {#each items as item, idx (item.type)}
         {@const isActive = idx === activeIndex}
         <button
@@ -54,8 +71,24 @@
               <Heading4 class="h-4 w-4" aria-hidden="true" />
             {:else if item.type === 'H5'}
               <Heading5 class="h-4 w-4" aria-hidden="true" />
+            {:else if item.type === 'H6'}
+              <Heading6 class="h-4 w-4" aria-hidden="true" />
+            {:else if item.type === 'BULLETED_LIST'}
+              <List class="h-4 w-4" aria-hidden="true" />
+            {:else if item.type === 'NUMBERED_LIST'}
+              <ListOrdered class="h-4 w-4" aria-hidden="true" />
+            {:else if item.type === 'TODO'}
+              <SquareCheck class="h-4 w-4" aria-hidden="true" />
+            {:else if item.type === 'QUOTE'}
+              <Quote class="h-4 w-4" aria-hidden="true" />
+            {:else if item.type === 'CALLOUT'}
+              <Info class="h-4 w-4" aria-hidden="true" />
             {:else if item.type === 'CODE'}
               <Code class="h-4 w-4" aria-hidden="true" />
+            {:else if item.type === 'DIVIDER'}
+              <Minus class="h-4 w-4" aria-hidden="true" />
+            {:else if item.type === 'TABLE'}
+              <Table class="h-4 w-4" aria-hidden="true" />
             {:else if item.type === 'IMAGE'}
               <ImageIcon class="h-4 w-4" aria-hidden="true" />
             {:else}
