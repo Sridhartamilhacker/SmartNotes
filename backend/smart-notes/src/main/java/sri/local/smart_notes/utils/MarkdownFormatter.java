@@ -20,8 +20,8 @@ public class MarkdownFormatter {
             case H4 -> "#### " + safeContent;
             case H5 -> "##### " + safeContent;
             case H6 -> "###### " + safeContent;
-            case BULLETED_LIST -> "- " + safeContent + "\n";
-            case NUMBERED_LIST -> listIndex + ". " + safeContent + "\n";
+            case BULLETED_LIST -> "- " + safeContent;
+            case NUMBERED_LIST -> listIndex + ". " + safeContent;
             case TODO -> (Boolean.TRUE.equals(safeProps.getOrDefault("checked",false)) ? "- [x] " : "- [ ] ") + safeContent;
             case QUOTE -> "> " + safeContent.replace("\n","\n> ");
             case CODE -> safeContent.stripLeading().startsWith("```") ? safeContent : codeBuilder(safeContent,safeProps);
