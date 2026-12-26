@@ -13,6 +13,9 @@ public record PageCreationRequest (
         String title,
         @Nullable
         String description,
+        @Nullable
+        @Size(max = 512)
+        String cover,
         Integer sortOrder
 
 ){
@@ -21,6 +24,8 @@ public record PageCreationRequest (
         page.setParentId(parentId);
         page.setTitle(title.trim());
         page.setDescription(description);
+        String trimmed = cover == null ? null : cover.trim();
+        page.setCover(trimmed == null || trimmed.isEmpty() ? null : trimmed);
         if(sortOrder != null){
             page.setSortOrder(sortOrder);
         }

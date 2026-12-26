@@ -7,6 +7,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import sri.local.smart_notes.exception.BlockNotFoundException;
+import sri.local.smart_notes.exception.InvalidPagePresetException;
 import sri.local.smart_notes.exception.PageNotFoundException;
 import sri.local.smart_notes.exception.UserNotFoundException;
 import sri.local.smart_notes.model.BlockType;
@@ -53,7 +54,7 @@ class PageControllerTest {
 
     private static PageResponse samplePage(Long id, Long parentId, String title) {
         Instant now = Instant.now();
-        return new PageResponse(id, parentId, title, 0, "desc", now, now);
+        return new PageResponse(id, parentId, title, 0, "desc", null, now, now);
     }
 
     @Test
@@ -85,7 +86,7 @@ class PageControllerTest {
         mockMvc.perform(get("/api/1/pages").param("pageId", "10"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].id").value(11))
-                .andExpect(jsonPath("$[0].parent_id").value(10))
+                .andExpect(jsonPath("$[0].parentId").value(10))
                 .andExpect(jsonPath("$[0].title").value("Child Page"));
     }
 
@@ -172,7 +173,7 @@ class PageControllerTest {
 
     @Test
     void updatePageTitle_returnsOkWithUpdatedPage() throws Exception {
-        when(pageService.updatePageTitle(eq(10L), eq(1L), any(PageUpdateRequest.class)))
+        when(pageService.updatePage(eq(10L), eq(1L), any(PageUpdateRequest.class)))
                 .thenReturn(samplePage(10L, null, "Updated Title"));
 
         mockMvc.perform(patch("/api/1/pages/10")
@@ -206,7 +207,7 @@ class PageControllerTest {
 
     @Test
     void updatePageTitle_returnsNotFound_whenPageMissing() throws Exception {
-        when(pageService.updatePageTitle(eq(999L), eq(1L), any(PageUpdateRequest.class)))
+        when(pageService.updatePage(eq(999L), eq(1L), any(PageUpdateRequest.class)))
                 .thenThrow(new PageNotFoundException("Page not found"));
 
         mockMvc.perform(patch("/api/1/pages/999")
@@ -216,6 +217,55 @@ class PageControllerTest {
                                 """))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.detail").value("Page not found"));
+    }
+
+    @Test
+    void updatePageCover_returnsOkWithUpdatedCover() throws Exception {
+        Instant now = Instant.now();
+        when(pageService.updatePage(eq(10L), eq(1L), any(PageUpdateRequest.class)))
+                .thenReturn(new PageResponse(10L, null, "Page", 0, "desc", "preset:ocean", now, now));
+
+        mockMvc.perform(patch("/api/1/pages/10")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"cover":"preset:ocean"}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(10))
+                .andExpect(jsonPath("$.cover").value("preset:ocean"));
+    }
+
+    @Test
+    void updatePageCover_returnsBadRequest_whenPresetInvalid() throws Exception {
+        when(pageService.updatePage(eq(10L), eq(1L), any(PageUpdateRequest.class)))
+                .thenThrow(new InvalidPagePresetException("Cover must be a valid preset or an http/https URL: preset:unknown"));
+
+        mockMvc.perform(patch("/api/1/pages/10")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"cover":"preset:unknown"}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.title").value("Bad Request"))
+                .andExpect(jsonPath("$.detail").value("Cover must be a valid preset or an http/https URL: preset:unknown"));
+    }
+
+    @Test
+    void updatePageCover_returnsBadRequest_whenCoverExceedsMaxLength() throws Exception {
+        String longCover = "a".repeat(513);
+        mockMvc.perform(patch("/api/1/pages/10")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"cover\":\"" + longCover + "\"}"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void createPage_returnsBadRequest_whenCoverExceedsMaxLength() throws Exception {
+        String longCover = "a".repeat(513);
+        mockMvc.perform(post("/api/1/pages")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"Page\",\"cover\":\"" + longCover + "\"}"))
+                .andExpect(status().isBadRequest());
     }
 
     @Test

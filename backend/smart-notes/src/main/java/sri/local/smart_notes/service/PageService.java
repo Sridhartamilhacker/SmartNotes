@@ -6,6 +6,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import sri.local.smart_notes.exception.InvalidPagePresetException;
 import sri.local.smart_notes.exception.PageNotFoundException;
 import sri.local.smart_notes.exception.UserNotFoundException;
 import sri.local.smart_notes.model.dto.PageCreationRequest;
@@ -14,8 +15,10 @@ import sri.local.smart_notes.model.dto.PageUpdateRequest;
 import sri.local.smart_notes.model.dto.TrashViewResponse;
 import sri.local.smart_notes.repository.PageRepository;
 
+import java.net.URI;
 import java.time.Instant;
 import java.util.List;
+import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
@@ -23,7 +26,14 @@ import java.util.List;
 public class PageService {
     private final PageRepository pageRepo;
     private final TagService tagService;
-
+    private static final Set<String> COVER_PRESETS = Set.of(
+            "preset:midnight",
+            "preset:ocean",
+            "preset:dusk",
+            "preset:mist",
+            "preset:forest",
+            "preset:sunset"
+    );
     public List<PageResponse> findAllRootPagesByUser( @NotNull Long userId){
         validateUser(userId);
         return  pageRepo.findRootPagesByUser(userId);
@@ -37,7 +47,7 @@ public class PageService {
     }
 
     @Transactional
-    public PageResponse updatePageTitle(@NotNull Long pageId, @NotNull Long userId, PageUpdateRequest req){
+    public PageResponse updatePage(@NotNull Long pageId, @NotNull Long userId, PageUpdateRequest req){
         validateUser(userId);
         var savedPage = pageRepo.findByIdAndUserIdAndIsDeletedFalse(pageId,userId).orElseThrow(
                 () -> new PageNotFoundException("Page was not found with ID: " + pageId));
@@ -49,6 +59,16 @@ public class PageService {
         }
         if(req.description() != null){
             savedPage.setDescription(req.description());
+        }
+        if(req.cover() != null){
+            if(req.cover().isBlank()){
+                savedPage.setCover(null);
+            }
+            else{
+                String trimmed = req.cover().trim();
+                validatePagePreset(trimmed);
+                savedPage.setCover(trimmed);
+            }
         }
         if(req.tagIds() != null && !req.tagIds().isEmpty()){
             for(var tag : req.tagIds()){
@@ -65,6 +85,9 @@ public class PageService {
             throw new PageNotFoundException("Page was not found with ID: " + req.parentId());
         }
         var page = req.toEntity();
+        if(page.getCover() != null){
+            validatePagePreset(page.getCover());
+        }
         page.setUserId(userId);
         var saved = pageRepo.save(page);
         return PageResponse.fromEntity(saved);
@@ -100,4 +123,28 @@ public class PageService {
             throw new UserNotFoundException("The user with " + userId + " Not Found");
         }
     }
+    private void validatePagePreset(String cover){
+        if(COVER_PRESETS.contains(cover)){
+            return;
+        }
+        if(isValidUrl(cover)){
+            return;
+        }
+        throw new InvalidPagePresetException(
+                "Cover must be a valid preset or an http/https URL: " + cover
+        );
+    }
+    private boolean isValidUrl(String cover){
+        try{
+            URI uri = URI.create(cover);
+            String scheme = uri.getScheme();
+            String host = uri.getHost();
+            boolean validScheme = "https".equalsIgnoreCase(scheme) || "http".equalsIgnoreCase(scheme);
+            return validScheme && host != null && !host.isBlank();
+        }
+        catch (IllegalArgumentException ex){
+            return false;
+        }
+    }
 }
+

@@ -10,6 +10,8 @@ public record PageUpdateRequest(
     @Size(max = 255)
     String title,
     String description,
+    @Size(max = 512)
+    String cover,
     Integer sortOrder,
     Set<Long> tagIds
 ) {

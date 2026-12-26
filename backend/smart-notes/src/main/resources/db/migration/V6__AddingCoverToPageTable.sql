@@ -1,0 +1,3 @@
+ALTER TABLE pages
+ADD COLUMN cover VARCHAR(512) NULL
+AFTER description;

@@ -26,6 +26,8 @@ public class Page {
     private String title = "Untitled";
     @Column(name = "description", columnDefinition = "TEXT")
     private String description;
+    @Column(name = "cover" , length = 512)
+    private String cover;
     @Column(name = "sort_order", nullable = false)
     private Integer sortOrder = 1000;
     @Column(name = "is_deleted", nullable = false)
