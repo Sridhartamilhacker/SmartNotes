@@ -25,6 +25,7 @@ function createInMemoryGateway(): WorkspaceGateway {
       title: 'Root Note',
       sortOrder: 0,
       description: null,
+      cover: null,
       createdAt: '2026-12-18T00:00:00Z',
       updatedAt: '2026-12-18T00:00:00Z',
     },
@@ -51,6 +52,7 @@ function createInMemoryGateway(): WorkspaceGateway {
         title: payload.title,
         sortOrder: payload.sortOrder ?? 0,
         description: payload.description ?? null,
+        cover: payload.cover ?? null,
         createdAt: '2026-12-18T00:00:00Z',
         updatedAt: '2026-12-18T00:00:00Z',
       };
@@ -61,6 +63,10 @@ function createInMemoryGateway(): WorkspaceGateway {
       const page = pages.find((p) => p.id === pageId)!;
       if (payload.title !== undefined && payload.title !== null) page.title = payload.title;
       if (payload.description !== undefined) page.description = payload.description;
+      if (payload.cover !== undefined && payload.cover !== null) {
+        const trimmedCover = payload.cover.trim();
+        page.cover = trimmedCover === '' ? null : trimmedCover;
+      }
       if (payload.sortOrder !== undefined && payload.sortOrder !== null) page.sortOrder = payload.sortOrder;
       if (payload.tagIds?.length) {
         const set = pageTags.get(pageId) ?? new Set<number>();
@@ -201,6 +207,7 @@ function createInMemoryGateway(): WorkspaceGateway {
           title: item.title,
           sortOrder: pages.length,
           description: null,
+          cover: null,
           createdAt: '2026-12-18T00:00:00Z',
           updatedAt: '2026-12-21T08:05:00Z',
         });
@@ -334,5 +341,51 @@ describe('WorkspaceStore (via InMemoryGateway)', () => {
     expect(missing).toBe(false);
     expect(store.exportingPageId).toBeNull();
     expect(store.pageActionError).toContain('999');
+  });
+
+  it('updates cover with preset key and clears cover by sending empty string', async () => {
+    const gateway = createInMemoryGateway();
+    const sentPayloads: PageUpdateRequest[] = [];
+    const origUpdate = gateway.updatePage;
+    gateway.updatePage = async (pageId, payload, userId) => {
+      sentPayloads.push(payload);
+      return origUpdate(pageId, payload, userId);
+    };
+
+    const store = createWorkspaceStore(gateway);
+    await store.loadRootPages();
+    store.selectPage(store.rootPages[0]);
+    expect(store.selectedPage?.cover).toBeNull();
+
+    const setOk = await store.updateCover('preset:ocean');
+    expect(setOk).toBe(true);
+    expect(store.selectedPage?.cover).toBe('preset:ocean');
+    expect(store.rootPages[0].cover).toBe('preset:ocean');
+    expect(store.savingCover).toBe(false);
+    expect(store.saveCoverError).toBeNull();
+    expect(sentPayloads[0]).toEqual({ cover: 'preset:ocean' });
+
+    const clearOk = await store.updateCover(null);
+    expect(clearOk).toBe(true);
+    expect(store.selectedPage?.cover).toBeNull();
+    expect(store.rootPages[0].cover).toBeNull();
+    expect(sentPayloads[1]).toEqual({ cover: '' });
+  });
+
+  it('captures saveCoverError and returns false when updateCover fails', async () => {
+    const gateway = createInMemoryGateway();
+    gateway.updatePage = async () => {
+      throw new Error('Invalid cover URL');
+    };
+
+    const store = createWorkspaceStore(gateway);
+    await store.loadRootPages();
+    store.selectPage(store.rootPages[0]);
+
+    const ok = await store.updateCover('https://example.com/bad.png');
+    expect(ok).toBe(false);
+    expect(store.savingCover).toBe(false);
+    expect(store.saveCoverError).toBe('Invalid cover URL');
+    expect(store.selectedPage?.cover).toBeNull();
   });
 });
