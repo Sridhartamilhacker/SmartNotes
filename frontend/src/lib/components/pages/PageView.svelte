@@ -3,21 +3,29 @@
     ChevronRight,
     CircleAlert,
     FileText,
+    ImageOff,
     LoaderCircle,
     RefreshCw,
+    Trash2,
   } from '@lucide/svelte';
   import { workspaceStore } from '../../stores/workspace.svelte';
   import { CODE_LANGUAGE_OPTIONS } from '../../utils/codeHighlight';
+  import { classifyCover } from '../../utils/pageCover';
   import { composePageTitle, parsePageTitle } from '../../utils/pageTitle';
   import BlockRenderer from './BlockRenderer.svelte';
+  import CoverPickerPopover from './CoverPickerPopover.svelte';
   import EmojiPickerPopover from './EmojiPickerPopover.svelte';
   import InlineTextField from './InlineTextField.svelte';
   import PageTags from './PageTags.svelte';
 
   const page = $derived(workspaceStore.selectedPage);
   const parsedTitle = $derived(page ? parsePageTitle(page.title) : { icon: null, text: '' });
+  const coverInfo = $derived(page ? classifyCover(page.cover) : { kind: 'none' as const });
 
   let editorScrollEl = $state<HTMLDivElement | null>(null);
+  let bannerImgEl = $state<HTMLImageElement | null>(null);
+  let bannerImageFailed = $state(false);
+  let coverPopoverOpen = $state(false);
   let viewportSlots = $state(10);
   let extraScrollSlots = $state(0);
 
@@ -29,6 +37,23 @@
   $effect(() => {
     page?.id;
     extraScrollSlots = 0;
+  });
+
+  // Reset banner image error flag whenever the active page or cover value changes.
+  $effect(() => {
+    page?.id;
+    page?.cover;
+    bannerImageFailed = false;
+    coverPopoverOpen = false;
+  });
+
+  // Catch cached broken cover images that may complete before onerror attaches.
+  $effect(() => {
+    const img = bannerImgEl;
+    if (!img || coverInfo.kind !== 'url') return;
+    if (img.complete && img.naturalWidth === 0) {
+      bannerImageFailed = true;
+    }
   });
 
   // Dynamically size empty ghost blocks to fill the visible editor area.
@@ -87,12 +112,91 @@
   <div
     bind:this={editorScrollEl}
     onscroll={handleEditorScroll}
-    class="flex-1 overflow-y-auto overscroll-contain px-6 py-6 sm:px-12"
+    class="flex-1 overflow-y-auto overscroll-contain"
   >
-    <div class="mx-auto flex min-h-full max-w-[72ch] flex-col">
-      <!-- Page Header: Clickable Emoji Icon + Inline Editable Title -->
-      <header class="space-y-2 pb-6">
-        <div class="flex items-start gap-3">
+    {#if coverInfo.kind !== 'none'}
+      <div class="sn-cover-banner relative h-40 w-full shrink-0 overflow-hidden sm:h-48">
+        {#if coverInfo.kind === 'preset'}
+          <div class={`h-full w-full ${coverInfo.preset.cssClass}`} aria-hidden="true"></div>
+        {:else if coverInfo.kind === 'url' && !bannerImageFailed}
+          <img
+            bind:this={bannerImgEl}
+            src={coverInfo.url}
+            alt=""
+            referrerpolicy="no-referrer"
+            onload={() => (bannerImageFailed = false)}
+            onerror={() => (bannerImageFailed = true)}
+            class="h-full w-full object-cover"
+          />
+        {:else}
+          <div
+            class="flex h-full w-full items-center justify-center gap-2 border-b border-[var(--sn-island-border)] bg-[var(--sn-surface)] px-6 text-xs font-medium text-[var(--sn-muted)]"
+          >
+            <ImageOff class="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>Cover image could not be loaded.</span>
+          </div>
+        {/if}
+
+        <div
+          data-open={coverPopoverOpen ? 'true' : undefined}
+          class="sn-cover-banner-actions absolute bottom-3 end-4 flex items-center gap-1.5"
+        >
+          {#if workspaceStore.savingCover}
+            <span class="sn-cover-banner-btn inline-flex h-8 w-8 items-center justify-center rounded-full border border-[var(--sn-border)]">
+              <LoaderCircle class="h-3.5 w-3.5 animate-spin text-[var(--sn-muted)]" aria-label="Saving page cover" />
+            </span>
+          {/if}
+
+          <CoverPickerPopover
+            currentCover={page.cover}
+            pageId={page.id}
+            disabled={workspaceStore.savingCover}
+            errorMessage={workspaceStore.saveCoverError}
+            triggerLabel="Change cover"
+            triggerVariant="secondary"
+            triggerClass="sn-cover-banner-btn !min-h-8 !px-3 !text-xs"
+            align="end"
+            onOpenChange={(open) => (coverPopoverOpen = open)}
+            onSelectCover={(nextCover) => workspaceStore.updateCover(nextCover)}
+            onRemoveCover={() => workspaceStore.updateCover(null)}
+          />
+
+          <button
+            type="button"
+            disabled={workspaceStore.savingCover}
+            onclick={() => void workspaceStore.updateCover(null)}
+            class="sn-btn sn-btn-secondary sn-cover-banner-btn sn-cover-danger-btn !min-h-8 !px-3 !text-xs"
+          >
+            <Trash2 class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>Remove</span>
+          </button>
+        </div>
+      </div>
+    {/if}
+
+    <div class="px-6 py-6 sm:px-12">
+      <div class="mx-auto flex min-h-full max-w-[72ch] flex-col">
+        <!-- Page Header: Cover Action, Clickable Emoji Icon + Inline Editable Title -->
+        <header class="space-y-2 pb-6">
+          {#if coverInfo.kind === 'none'}
+            <div class="ms-[56px] flex items-center gap-2 pb-0.5">
+              <CoverPickerPopover
+                currentCover={null}
+                pageId={page.id}
+                disabled={workspaceStore.savingCover}
+                errorMessage={workspaceStore.saveCoverError}
+                triggerLabel="Add cover"
+                triggerVariant="ghost"
+                triggerClass="!min-h-7 !px-2.5 !text-xs"
+                align="start"
+                onOpenChange={(open) => (coverPopoverOpen = open)}
+                onSelectCover={(nextCover) => workspaceStore.updateCover(nextCover)}
+                onRemoveCover={() => workspaceStore.updateCover(null)}
+              />
+            </div>
+          {/if}
+
+          <div class="flex items-start gap-3">
           <div class="pt-1.5">
             <EmojiPickerPopover
               currentIcon={parsedTitle.icon}
@@ -132,6 +236,16 @@
           >
             <CircleAlert class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             <span>{workspaceStore.saveTitleError}</span>
+          </div>
+        {/if}
+
+        {#if workspaceStore.saveCoverError && !coverPopoverOpen}
+          <div
+            role="alert"
+            class="ms-[56px] flex items-center gap-2 rounded-xl bg-[var(--sn-danger-surface)] px-3 py-2 text-xs font-medium text-[var(--sn-danger)]"
+          >
+            <CircleAlert class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>{workspaceStore.saveCoverError}</span>
           </div>
         {/if}
 
@@ -310,6 +424,7 @@
           </div>
         {/if}
       </section>
+      </div>
     </div>
   </div>
 {/if}

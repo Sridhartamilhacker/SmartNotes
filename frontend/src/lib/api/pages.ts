@@ -24,6 +24,7 @@ export interface PageResponse {
   title: string;
   sortOrder: number;
   description: string | null;
+  cover: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -163,12 +164,14 @@ export interface PageCreationRequest {
   parentId?: number | null;
   title: string;
   description?: string | null;
+  cover?: string | null;
   sortOrder?: number | null;
 }
 
 export interface PageUpdateRequest {
   title?: string | null;
   description?: string | null;
+  cover?: string | null;
   sortOrder?: number | null;
   tagIds?: number[] | null;
 }

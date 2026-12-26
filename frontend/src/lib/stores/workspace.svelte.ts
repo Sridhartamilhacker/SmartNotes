@@ -68,7 +68,9 @@ class WorkspaceStore {
   pageActionError = $state<string | null>(null);
   savingTitle = $state(false);
   savingDescription = $state(false);
+  savingCover = $state(false);
   saveTitleError = $state<string | null>(null);
+  saveCoverError = $state<string | null>(null);
 
   blocks = $state<BlockResponse[]>([]);
   loadingBlocks = $state(false);
@@ -443,6 +445,7 @@ class WorkspaceStore {
     this.selectedPage = page;
     this.breadcrumbs = trail;
     this.saveTitleError = null;
+    this.saveCoverError = null;
     this.blockActionError = null;
     this.blocks = [];
     this.pageTags = [];
@@ -474,6 +477,7 @@ class WorkspaceStore {
         title,
         sortOrder: 0,
         description: null,
+        cover: null,
         createdAt: '',
         updatedAt: '',
       },
@@ -532,6 +536,7 @@ class WorkspaceStore {
     this.selectedPage = null;
     this.breadcrumbs = [];
     this.saveTitleError = null;
+    this.saveCoverError = null;
     this.blockActionError = null;
     this.blocks = [];
     this.pageTags = [];
@@ -591,6 +596,30 @@ class WorkspaceStore {
       this.saveTitleError = err instanceof Error ? err.message : 'Unable to update page description';
     } finally {
       this.savingDescription = false;
+    }
+  }
+
+  async updateCover(cover: string | null): Promise<boolean> {
+    if (!this.selectedPage || this.savingCover) return false;
+    const targetPage = this.selectedPage;
+    this.savingCover = true;
+    this.saveCoverError = null;
+    try {
+      const payloadCover = cover === null ? '' : cover;
+      const updated = await this.gateway.updatePage(
+        targetPage.id,
+        { cover: payloadCover },
+        DEFAULT_USER_ID,
+      );
+      this.applyUpdatedPage(updated);
+      return true;
+    } catch (err) {
+      if (this.selectedPage?.id === targetPage.id) {
+        this.saveCoverError = err instanceof Error ? err.message : 'Unable to update page cover';
+      }
+      return false;
+    } finally {
+      this.savingCover = false;
     }
   }
 
