@@ -26,7 +26,7 @@ public class GlobalExceptionHandler {
         return buildProblem(HttpStatus.NOT_FOUND, "Resource Not Found", ex.getMessage());
     }
 
-    @ExceptionHandler(MethodArgumentNotValidException.class)
+    @ExceptionHandler({MethodArgumentNotValidException.class})
     public ProblemDetail handleValidation(MethodArgumentNotValidException ex) {
         String detail = ex.getBindingResult().getFieldErrors().stream()
                 .map(err -> err.getField() + ": " + err.getDefaultMessage())
@@ -41,7 +41,8 @@ public class GlobalExceptionHandler {
             HttpMessageNotReadableException.class,
             MethodArgumentTypeMismatchException.class,
             MissingServletRequestParameterException.class,
-            IllegalArgumentException.class
+            IllegalArgumentException.class,
+            InvalidPagePresetException.class
     })
     public ProblemDetail handleBadRequest(Exception ex) {
         return buildProblem(HttpStatus.BAD_REQUEST, "Bad Request", ex.getMessage());

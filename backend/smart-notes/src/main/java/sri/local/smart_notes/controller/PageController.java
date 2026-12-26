@@ -55,7 +55,7 @@ public class PageController {
             @Valid @RequestBody PageUpdateRequest req
     )
     {
-        var res = pageService.updatePageTitle(pageId, userId, req);
+        var res = pageService.updatePage(pageId, userId, req);
         return ResponseEntity.ok(res);
     }
 

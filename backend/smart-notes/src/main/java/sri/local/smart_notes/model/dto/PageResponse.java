@@ -10,6 +10,7 @@ public record PageResponse(
         String title,
         Integer sortOrder,
         String description,
+        String cover,
         Instant createdAt,
         Instant updatedAt
 ) {
@@ -19,6 +20,7 @@ public record PageResponse(
                 page.getTitle(),
                 page.getSortOrder(),
                 page.getDescription(),
+                page.getCover(),
                 page.getCreatedAt(),
                 page.getUpdatedAt());
     }

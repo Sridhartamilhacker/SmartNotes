@@ -18,14 +18,14 @@ import java.util.Optional;
 public interface PageRepository extends JpaRepository<Page, Long> {
 
     @Query("""
-        SELECT new sri.local.smart_notes.model.dto.PageResponse(p.id,p.parentId,p.title,p.sortOrder,p.description,p.createdAt,p.updatedAt)
+        SELECT new sri.local.smart_notes.model.dto.PageResponse(p.id,p.parentId,p.title,p.sortOrder,p.description,p.cover,p.createdAt,p.updatedAt)
         FROM Page p
         WHERE p.userId = :userId AND p.parentId IS NULL AND p.isDeleted = false
         ORDER BY p.sortOrder ASC
     """)
     List<PageResponse> findRootPagesByUser(@Param("userId") Long userId);
     @Query("""
-        SELECT new sri.local.smart_notes.model.dto.PageResponse(p.id,p.parentId,p.title,p.sortOrder,p.description,p.createdAt,p.updatedAt)
+        SELECT new sri.local.smart_notes.model.dto.PageResponse(p.id,p.parentId,p.title,p.sortOrder,p.description,p.cover,p.createdAt,p.updatedAt)
         FROM Page p
         WHERE p.userId = :userId AND p.parentId = :parentId AND p.isDeleted = false
         ORDER BY p.sortOrder ASC
