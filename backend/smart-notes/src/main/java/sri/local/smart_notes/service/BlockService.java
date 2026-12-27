@@ -7,11 +7,13 @@ import org.springframework.transaction.annotation.Transactional;
 import sri.local.smart_notes.exception.BlockNotFoundException;
 import sri.local.smart_notes.exception.PageNotFoundException;
 import sri.local.smart_notes.exception.UserNotFoundException;
+import sri.local.smart_notes.model.BlockType;
 import sri.local.smart_notes.model.dto.BlockCreationRequest;
 import sri.local.smart_notes.model.dto.BlockResponse;
 import sri.local.smart_notes.model.dto.BlockUpdateRequest;
 import sri.local.smart_notes.repository.BlockRepository;
 import sri.local.smart_notes.repository.PageRepository;
+import sri.local.smart_notes.validation.BlockPropertiesValidation;
 
 import java.time.Instant;
 import java.util.List;
@@ -22,7 +24,7 @@ import java.util.List;
 public class BlockService {
     private final BlockRepository blockRepository;
     private final PageRepository pageRepository;
-
+    private final BlockPropertiesValidation propertiesValidation;
     public List<BlockResponse> findAllBlocksByPage(Long pageId, Long userId){
         validateUser(userId);
         validatePage(pageId, userId);
@@ -34,9 +36,10 @@ public class BlockService {
     public BlockResponse createBlock(Long userId,Long pageId, BlockCreationRequest req){
         validateUser(userId);
         validatePage(pageId,userId);
-        if( req.parentId() != null){
+        if(req.parentId() != null){
             validateBlock(req.parentId(),pageId);
         }
+        propertiesValidation.validate(req.type(),req.properties());
         var savedBlock = blockRepository.save(req.toEntity(pageId));
         return BlockResponse.fromEntity(savedBlock);
     }
@@ -60,10 +63,14 @@ public class BlockService {
         if(req.content() != null){
             block.setContent(req.content());
         }
-        if(req.properties() != null ){
+        BlockType effectiveType = req.type() != null ? req.type() : block.getType();
+        if (req.properties() != null) {
+            propertiesValidation.validate(effectiveType, req.properties());
             block.setProperties(req.properties());
+        } else if (req.type() != null && req.type() != block.getType()) {
+            propertiesValidation.validate(effectiveType, block.getProperties());
         }
-        if(req.type() != null){
+        if (req.type() != null) {
             block.setType(req.type());
         }
         if(req.sortOrder() != null){

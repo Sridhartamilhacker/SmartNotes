@@ -78,12 +78,12 @@ Update this checklist as each day's user story is completed:
 - [x] **Pre-Work:** PRD (`PRD.md`), Tech Stack Lock, System Design & DB Schema (`SYSTEM_DESIGN.md`), `backend/` & `frontend/` folders, `GEMINI.md`
 - [x] **Day 1:** Project Foundation & Health Check (`GET /api/health`, Svelte 5 + Tailwind shell)
 - [x] **Day 2:** Private Notes & Nested Page Tree Management (create, rename, nest, soft-delete, trash view & restore)
-- [ ] **Day 3:** Page Header (`title`, `description`), Cover/Icon & Breadcrumb Navigation
-- [ ] **Day 4:** Block-Based Rich Text Editor (8+ core block types, `parent_block_id`, JS `sort_order`)
-- [ ] **Day 5:** Slash Command Menu (`/`) & Markdown Shortcuts
-- [ ] **Day 6:** Block Reordering, Auto-Save (`500ms`) & Light/Dark Theme
-- [ ] **Day 7:** Quick Switcher (`Cmd/Ctrl + K`) & Full-Text Keyword Search
-- [ ] **Day 8:** Markdown Export / Import & Seeded Portfolio Demo Notes
+- [x] **Day 3:** Page Header (`title`, `description`), Cover/Icon & Breadcrumb Navigation (`V6` `pages.cover`, `6` presets + validated URL with preview-before-save)
+- [x] **Day 4:** Block-Based Rich Text Editor (all `16` backend `BlockType` values, `properties` JSON (`V5`), interactive `TABLE` with resize/add/delete, `TODO`, `CALLOUT`, `DIVIDER`, `parent_block_id`)
+- [x] **Day 5:** Slash Command Menu (`/`) & Markdown Shortcuts (all `16` block types + paste-to-blocks + inline rich-text formatting)
+- [ ] **Day 6:** Block Reordering, Auto-Save (`500ms`) & Light/Dark Theme *(done: drag-and-drop reorder, Light/Dark theme, `500ms` table auto-save; remaining: `Alt/Opt + Up/Down` keyboard block reorder & global editor save indicator)*
+- [x] **Day 7:** Quick Switcher (`Cmd/Ctrl + K` / double-`Shift`) & Full-Text Keyword Search (`V4` `FULLTEXT` + Tags search + highlighted jump-to-block)
+- [ ] **Day 8:** Markdown Export / Import & Seeded Portfolio Demo Notes *(done: single-page `.md` export backend + top-bar & sidebar `...` menu buttons; remaining: child-page/ZIP export, Markdown `.md` import, `BlockPropertiesValidator`, and `5+` interconnected demo seed pages)*
 - [ ] **Day 9:** Note Chunking & Gemini Vector Embedding Pipeline
 - [ ] **Day 10:** AI Semantic Search (MariaDB `VECTOR(768)` + Hybrid RRF)
 - [ ] **Day 11:** AI Note Summarization & Inline Writing Actions (SSE)
