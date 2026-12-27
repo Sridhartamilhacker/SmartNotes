@@ -42,7 +42,9 @@ public class GlobalExceptionHandler {
             MethodArgumentTypeMismatchException.class,
             MissingServletRequestParameterException.class,
             IllegalArgumentException.class,
-            InvalidPagePresetException.class
+            InvalidPagePresetException.class,
+            InvalidBlockPropertyException.class,
+            InvalidPropertyValueException.class
     })
     public ProblemDetail handleBadRequest(Exception ex) {
         return buildProblem(HttpStatus.BAD_REQUEST, "Bad Request", ex.getMessage());

@@ -4,8 +4,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import sri.local.smart_notes.exception.BlockNotFoundException;
+import sri.local.smart_notes.exception.InvalidBlockPropertyException;
 import sri.local.smart_notes.exception.PageNotFoundException;
 import sri.local.smart_notes.exception.UserNotFoundException;
 import sri.local.smart_notes.model.Block;
@@ -15,6 +17,7 @@ import sri.local.smart_notes.model.dto.BlockResponse;
 import sri.local.smart_notes.model.dto.BlockUpdateRequest;
 import sri.local.smart_notes.repository.BlockRepository;
 import sri.local.smart_notes.repository.PageRepository;
+import sri.local.smart_notes.validation.BlockPropertiesValidation;
 
 import java.time.Instant;
 import java.util.List;
@@ -37,6 +40,9 @@ class BlockServiceTest {
 
     @Mock
     private PageRepository pageRepository;
+
+    @Spy
+    private BlockPropertiesValidation propertiesValidation = new BlockPropertiesValidation();
 
     @InjectMocks
     private BlockService blockService;
@@ -170,10 +176,10 @@ class BlockServiceTest {
         when(blockRepository.findAllChildBlockId(50L, 10L)).thenReturn(List.of(50L));
 
         Map<String, Object> props = Map.of("language", "java");
-        BlockUpdateRequest req = new BlockUpdateRequest(BlockType.H1, "Updated", props, 5L, 3);
+        BlockUpdateRequest req = new BlockUpdateRequest(BlockType.CODE, "Updated", props, 5L, 3);
         BlockResponse actual = blockService.updateBlock(1L, 10L, 50L, req);
 
-        assertThat(actual.type()).isEqualTo(BlockType.H1);
+        assertThat(actual.type()).isEqualTo(BlockType.CODE);
         assertThat(actual.content()).isEqualTo("Updated");
         assertThat(actual.properties()).isEqualTo(props);
         assertThat(actual.parentBlockId()).isEqualTo(5L);
@@ -322,5 +328,68 @@ class BlockServiceTest {
 
         verify(blockRepository, never()).findAllChildBlockId(any(), any());
         verify(blockRepository, never()).softDeleteByBlockIds(any(), any(), any());
+    }
+
+    @Test
+    void updateBlock_validatesPropertiesAgainstExistingType_whenTypeIsOmitted() {
+        Block existing = sampleBlock(50L, 10L, null, BlockType.TODO, "Task", 0);
+        when(pageRepository.existsByIdAndUserIdAndIsDeletedFalse(10L, 1L)).thenReturn(true);
+        when(blockRepository.findByIdAndPageIdAndIsDeletedFalse(50L, 10L)).thenReturn(Optional.of(existing));
+
+        BlockUpdateRequest req = new BlockUpdateRequest(null, null, Map.of("checked", true), null, null);
+        BlockResponse actual = blockService.updateBlock(1L, 10L, 50L, req);
+
+        assertThat(actual.type()).isEqualTo(BlockType.TODO);
+        assertThat(actual.properties()).isEqualTo(Map.of("checked", true));
+        verify(blockRepository).save(existing);
+    }
+
+    @Test
+    void updateBlock_throwsInvalidBlockProperty_whenChangingTypeLeavesIncompatibleProperties() {
+        Block existing = sampleBlock(50L, 10L, null, BlockType.TODO, "Task", 0);
+        existing.setProperties(Map.of("checked", true));
+        when(pageRepository.existsByIdAndUserIdAndIsDeletedFalse(10L, 1L)).thenReturn(true);
+        when(blockRepository.findByIdAndPageIdAndIsDeletedFalse(50L, 10L)).thenReturn(Optional.of(existing));
+
+        BlockUpdateRequest req = new BlockUpdateRequest(BlockType.TEXT, null, null, null, null);
+
+        assertThatThrownBy(() -> blockService.updateBlock(1L, 10L, 50L, req))
+                .isInstanceOf(InvalidBlockPropertyException.class);
+        verify(blockRepository, never()).save(any());
+    }
+
+    @Test
+    void updateBlock_allowsClearingPropertiesWithEmptyMap_whenChangingType() {
+        Block existing = sampleBlock(50L, 10L, null, BlockType.TODO, "Task", 0);
+        existing.setProperties(Map.of("checked", true));
+        when(pageRepository.existsByIdAndUserIdAndIsDeletedFalse(10L, 1L)).thenReturn(true);
+        when(blockRepository.findByIdAndPageIdAndIsDeletedFalse(50L, 10L)).thenReturn(Optional.of(existing));
+
+        BlockUpdateRequest req = new BlockUpdateRequest(BlockType.TEXT, null, Map.of(), null, null);
+        BlockResponse actual = blockService.updateBlock(1L, 10L, 50L, req);
+
+        assertThat(actual.type()).isEqualTo(BlockType.TEXT);
+        assertThat(actual.properties()).isEmpty();
+        verify(blockRepository).save(existing);
+    }
+
+    @Test
+    void createBlock_acceptsValidTablePropertiesWithRowHeightsAndHasHeaderRow() {
+        Map<String, Object> props = Map.of(
+                "columnWidths", List.of(120, 240),
+                "rowHeights", List.of(40, 60),
+                "hasHeaderRow", true
+        );
+        BlockCreationRequest req = new BlockCreationRequest(null, BlockType.TABLE, "| A | B |\n| --- | --- |\n| 1 | 2 |", props, 0);
+        Block saved = sampleBlock(52L, 10L, null, BlockType.TABLE, req.content(), 0);
+        saved.setProperties(props);
+        when(pageRepository.existsByIdAndUserIdAndIsDeletedFalse(10L, 1L)).thenReturn(true);
+        when(blockRepository.save(any(Block.class))).thenReturn(saved);
+
+        BlockResponse actual = blockService.createBlock(1L, 10L, req);
+
+        assertThat(actual.type()).isEqualTo(BlockType.TABLE);
+        assertThat(actual.properties()).isEqualTo(props);
+        verify(blockRepository).save(any(Block.class));
     }
 }

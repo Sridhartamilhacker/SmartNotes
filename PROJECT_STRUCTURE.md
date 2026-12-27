@@ -5,12 +5,13 @@
 ---
 
 ## 1. Repository Root
-- `GEMINI.md` — Persistent project rules, code ownership (`backend/` user-authored, `frontend/` assistant-authored), design system tokens, and 14-day progress tracker.
+- `GEMINI.md` — Persistent project rules, code ownership (`backend/` user-authored, `frontend/` assistant-authored), design system tokens, sub-agent orchestration rule, and 14-day progress tracker.
 - `PRD.md` — Product requirements and Day 1–14 user stories.
 - `SYSTEM_DESIGN.md` — Target architecture, Flyway blueprint, and REST/SSE contract.
 - `PROJECT_STRUCTURE.md` — **This file** (live map of implemented files, endpoints, and frontend modules).
-- `backend/smart-notes/` — Spring Boot (Java 27, Gradle Kotlin DSL, MariaDB 12.3.4, Flyway).
+- `backend/smart-notes/` — Spring Boot 4.2.0 (Java 27, Gradle Kotlin DSL, MariaDB 12.3.4, Flyway `V1`–`V6`).
 - `frontend/` — Svelte 5 + Vite + TypeScript + Tailwind CSS v4.
+- **Current branch:** `feature/adding-cover-page` (clean working tree; next planned items include `BlockPropertiesValidator`, Markdown Import, child-page export, and Days 9–14 AI/Auth work).
 
 ---
 
@@ -19,7 +20,7 @@
 ### Package Structure (`src/main/java/sri/local/smart_notes/`)
 - `SmartNotesApplication.java` — Spring Boot entry point.
 - `config/`
-  - `DataLoader.java` — Seeds initial sample pages/blocks on startup if empty.
+  - `DataLoader.java` — `@Profile("!test")` seeds initial sample pages/blocks on startup if `pages` table is empty.
   - `WebConfig.java` — Redirects `/` to `/scalar` (OpenAPI/Scalar UI).
 - `controller/`
   - `HealthController.java` — `GET /api/health`
@@ -33,40 +34,54 @@
     - `POST /api/{userId}/pages/{pageId}/blocks` → `201 Created` (`Location` header + `BlockResponse`)
     - `PATCH /api/{userId}/pages/{pageId}/blocks/{blockId}` → `200 OK` (`BlockResponse`)
     - `DELETE /api/{userId}/pages/{pageId}/blocks/{blockId}` → `204 No Content` (cascading soft-delete)
+    - `GET /api/{userId}/pages/{pageId}/tags` → `List<TagResponse>` (tags attached to a page)
+    - `DELETE /api/{userId}/pages/{pageId}/tags/{tagId}` → `204 No Content` (detaches tag from page)
+  - `TagController.java` — `/api/{userId}/tags` endpoints:
+    - `GET /api/{userId}/tags` → `List<TagResponse>`
+    - `POST /api/{userId}/tags` → `201 Created` (`Location` header + `TagResponse`)
+    - `DELETE /api/{userId}/tags/{tagId}` → `204 No Content`
   - `TrashController.java` — `/api/{userId}/trash` endpoints:
     - `GET /api/{userId}/trash?page={page}&size={size}` → `Page<TrashViewResponse>` (top-level soft-deleted trash-root pages, ordered by `deleted_at DESC`)
     - `POST /api/{userId}/trash/{pageId}` → `204 No Content` (restores soft-deleted page and its deleted descendants)
   - `SearchController.java` — `/api/{userId}/search/` endpoints:
     - `GET /api/{userId}/search/?query={query}&page={page}&size={size}` → `Page<SearchResponse>` (tag name search)
     - `GET /api/{userId}/search/keyword?query={query}&mode=keyword&limit={limit}` → `List<PageSearchResponse>` (MariaDB `FULLTEXT` keyword search across `pages` and `blocks`, deduplicated by `pageId`)
+  - `ImportExportController.java` — Markdown export endpoint (import pending):
+    - `GET /api/{userId}/pages/{pageId}/export` → `200 OK` (`text/markdown; charset=UTF-8`, `Content-Disposition: attachment; filename*=UTF-8''...`, `Content-Length`, single page export)
+- `converter/`
+  - `JsonMapConverter.java` — JPA `AttributeConverter<Map<String, Object>, String>` serializing `blocks.properties` JSON (`null`/empty map ↔ SQL `NULL`).
+- `utils/`
+  - `MarkdownFormatter.java` — `@Component` formatting all `16` `BlockType` enum values (exhaustive `switch`, `listIndex` passed from caller, `TODO.checked`, `CODE.language` with double-fence guard, `IMAGE.alt`, `CALLOUT.title`, multi-line `QUOTE`).
 - `model/`
-  - `Page.java` — Entity mapped to `pages` (`id`, `userId`, `parentId`, `title`, `description`, `sortOrder`, `isDeleted`, `createdAt`, `updatedAt`, `deletedAt`).
-  - `Block.java` — Entity mapped to `blocks` (`id`, `pageId`, `parentBlockId`, `type`, `content`, `sortOrder`, `isDeleted`, `createdAt`, `updatedAt`, `deletedAt`).
-  - `BlockType.java` — Enum: `TEXT`, `H1`–`H6`, `BULLETED_LIST`, `NUMBERED_LIST`, `TODO`, `QUOTE`, `CODE`, `DIVIDER`, `TABLE`, `IMAGE`, `CALLOUT`.
+  - `Page.java` — Entity mapped to `pages` (`id`, `userId`, `parentId`, `title`, `description`, `cover` (`VARCHAR(512)`), `sortOrder`, `isDeleted`, `createdAt`, `updatedAt`, `deletedAt`).
+  - `Block.java` — Entity mapped to `blocks` (`id`, `pageId`, `parentBlockId`, `type`, `content`, `properties` (`LONGTEXT` JSON via `JsonMapConverter`), `sortOrder`, `isDeleted`, `createdAt`, `updatedAt`, `deletedAt`).
+  - `Tag.java` — Entity mapped to `tags`.
+  - `BlockType.java` — Enum (`16` constants): `TEXT`, `H1`–`H6`, `BULLETED_LIST`, `NUMBERED_LIST`, `TODO`, `QUOTE`, `CODE`, `DIVIDER`, `TABLE`, `IMAGE`, `CALLOUT`.
   - `dto/`
     - `HealthResponse.java`
-    - `PageResponse.java` — Record (`id`, `parentId`, `title`, `sortOrder`, `description`, `createdAt`, `updatedAt`) with `fromEntity(Page)`.
-    - `PageCreationRequest.java` — Record (`parentId`, `title`, `description`, `sortOrder`) with `toEntity()`.
-    - `PageUpdateRequest.java` — Record (`title`, `description`, `sortOrder`) for partial `PATCH` updates.
-    - `BlockResponse.java` — Record (`id`, `parentBlockId`, `type`, `content`, `sortOrder`, `createdAt`, `updatedAt`) with `fromEntity(Block)`.
-    - `BlockCreationRequest.java` — Record (`parentId`, `type`, `content`, `sortOrder`) with `toEntity(pageId)`.
-    - `BlockUpdateRequest.java` — Record (`type`, `content`, `parentBlockId`, `sortOrder`) for partial `PATCH` updates.
-    - `TrashViewResponse.java` — Record (`id`, `parentId`, `title`, `deletedAt`) for Trash list responses.
-    - `PageSearchResponse.java` — Record (`pageId`, `title`, `blockId`, `matchType`, `snippet`, `score`) for full-text keyword search responses.
-  - `projection/`
-    - `TrashViewProjection.java` — Native query projection (`getId`, `getParentId`, `getTitle`, `getDeletedAt`).
-    - `PageSearchProjection.java` — Native query projection (`getPageId`, `getTitle`, `getBlockId`, `getMatchType`, `getSnippet`, `getScore`).
+    - `PageResponse.java` — Record (`id`, `parentId`, `title`, `sortOrder`, `description`, `cover`, `createdAt`, `updatedAt`) with `fromEntity(Page)`.
+    - `PageCreationRequest.java` — Record (`parentId`, `title`, `description`, `@Size(max = 512) cover`, `sortOrder`) with `toEntity()` (trims & normalizes blank `cover` → `null`).
+    - `PageUpdateRequest.java` — Record (`title`, `description`, `@Size(max = 512) cover`, `sortOrder`, `tagIds`) for partial `PATCH` updates (`cover: ""` clears to `null`, `null` skips update).
+    - `BlockResponse.java` — Record (`id`, `parentBlockId`, `type`, `content`, `properties`, `sortOrder`, `createdAt`, `updateAt`) with `fromEntity(Block)`. *(Note: field is spelled `updateAt`, not `updatedAt`.)*
+    - `BlockCreationRequest.java` — Record (`parentId`, `type`, `@NotBlank content`, `properties`, `sortOrder`) with `toEntity(pageId)`. *(Note: `parentId` vs `BlockUpdateRequest.parentBlockId`; `@NotBlank` applies to all types including `DIVIDER`.)*
+    - `BlockUpdateRequest.java` — Record (`type`, `content`, `properties`, `parentBlockId`, `sortOrder`) for partial `PATCH` updates (`properties: {}` clears to SQL `NULL`; `null` skips update).
+    - `TagCreationRequest.java`, `TagResponse.java`, `SearchResponse.java`, `PageSearchResponse.java`, `TrashViewResponse.java`
+    - `ExportResponse.java` — Record (`fileName`, `fileStream`).
+- `projection/`
+  - `TrashViewProjection.java`, `SearchProjection.java`, `PageSearchProjection.java`
 - `repository/`
-  - `PageRepository.java` — JPQL `PageResponse` projections (`findRootPagesByUser`, `findAllChildPages`), `findByIdAndUserIdAndIsDeletedFalse`, `existsByIdAndUserIdAndIsDeletedFalse`, recursive CTEs (`findChildPageIds`, `findDeletedChildPageIds`), bulk `@Modifying` updates (`softDeleteByPageIds`, `restoreSoftDeletedPages`), native `findAllDeletedPages` trash-root query, and native `searchPages` `FULLTEXT` + `UNION ALL` + `ROW_NUMBER()` keyword search query.
-  - `BlockRepository.java` — `findAllByPageId`, `findByIdAndPageIdAndIsDeletedFalse`, `existsByIdAndPageIdAndIsDeletedFalse`, recursive CTE `findAllChildBlockId`, and `softDeleteByBlockIds`.
+  - `PageRepository.java` — JPQL `PageResponse` projections (`findRootPagesByUser`, `findAllChildPages` including `p.cover`), `findByIdAndUserIdAndIsDeletedFalse`, `existsByIdAndUserIdAndIsDeletedFalse`, recursive CTEs (`findChildPageIds`, `findDeletedChildPageIds`), bulk `@Modifying` updates (`softDeleteByPageIds`, `restoreSoftDeletedPages`), native `findAllDeletedPages` trash-root query, and native `searchPages` `FULLTEXT` + `UNION ALL` + `ROW_NUMBER()` keyword search query.
+  - `BlockRepository.java` — `findAllByPageIdAndIsDeletedFalseOrderBySortOrderAsc`, `findByIdAndPageIdAndIsDeletedFalse`, `existsByIdAndPageIdAndIsDeletedFalse`, recursive CTE `findAllChildBlockId`, and `softDeleteByBlockIds`.
+  - `TagRepository.java` — User tag CRUD and page-tag join queries.
 - `service/`
-  - `PageService.java` — `findAllRootPagesByUser`, `findAllChildPages`, `createPage`, `updatePageTitle`, `softDeletePage`, `getAllDeletedPages`, `restoreSoftDeletedPages` (with `validateUser(userId)`).
-  - `BlockService.java` — `findAllBlocksByPage`, `createBlock`, `updateBlock`, `deleteBlocks` (scoped by `userId` & `pageId`).
+  - `PageService.java` — `findAllRootPagesByUser`, `findAllChildPages`, `createPage`, `updatePage` (validates `cover` against `COVER_PRESETS`: `preset:midnight`, `preset:ocean`, `preset:dusk`, `preset:mist`, `preset:forest`, `preset:sunset` OR `URI`-validated `http`/`https` URL with non-blank host), `softDeletePage`, `getAllDeletedPages`, `restoreSoftDeletedPages`.
+  - `BlockService.java` — `findAllBlocksByPage`, `createBlock`, `updateBlock`, `deleteBlocks` (scoped by `userId` & `pageId`; server-side `properties` allow-list validation pending).
+  - `TagService.java` — User tag & page-tag management.
+  - `SearchService.java` — Tag search & MariaDB `FULLTEXT` keyword search.
+  - `ImportExportService.java` — Single-page Markdown export (`export(userId, pageId)`) with safe filename sanitization (`notes-<8-char UUID>.md` fallback) and dynamic `NUMBERED_LIST` numbering.
 - `exception/`
-  - `GlobalExceptionHandler.java` — `@RestControllerAdvice` returning RFC 9457 `ProblemDetail` for `404`, `400` validation/type errors, and `500` catch-all.
-  - `PageNotFoundException.java`
-  - `BlockNotFoundException.java`
-  - `UserNotFoundException.java`
+  - `GlobalExceptionHandler.java` — `@RestControllerAdvice` returning RFC 9457 `ProblemDetail` (`404`, `400` validation/type/bad-request incl. `InvalidPagePresetException`, `409` conflict, `500` catch-all).
+  - `InvalidPagePresetException.java`, `PageNotFoundException.java`, `BlockNotFoundException.java`, `TagNotFoundException.java`, `UserNotFoundException.java`.
 
 ### Resources (`src/main/resources/`)
 - `application.yaml` — MariaDB + HikariCP + Flyway + Hibernate `ddl-auto: validate` config.
@@ -74,10 +89,13 @@
 - `db/migration/V2__AddingDeleteAtColumn.sql` — Adds `deleted_at` column and live-record indexes to `pages` and `blocks`.
 - `db/migration/V3__AddingTagTable.sql` — Creates `tags` and `page_tags` tables.
 - `db/migration/V4__AddingInvertedIndexForFulltextSearch.sql` — Adds `FULLTEXT` indexes on `pages(title, description)` and `blocks(content)`.
+- `db/migration/V5__AddingPropertiesColumnToBlocks.sql` — Adds `properties LONGTEXT NULL CHECK (properties IS NULL OR JSON_VALID(properties))` to `blocks`.
+- `db/migration/V6__AddingCoverToPageTable.sql` — Adds `cover VARCHAR(512) NULL` to `pages`.
 
-### Tests (`src/test/java/sri/local/smart_notes/`)
-  - `controller/HealthControllerTest.java`, `controller/PageControllerTest.java`, `controller/TagControllerTest.java`, `controller/SearchControllerTest.java` & `controller/TrashControllerTest.java` — `@WebMvcTest` controller & `ProblemDetail` error tests.
-  - `service/PageServiceTest.java`, `service/BlockServiceTest.java`, `service/TagServiceTest.java` & `service/SearchServiceTest.java` — Mockito unit tests for service methods and failure paths.
+### Tests (`src/test/java/sri/local/smart_notes/` — `118` tests passing)
+- `SmartNotesApplicationTests.java`
+- `controller/` — `HealthControllerTest.java`, `PageControllerTest.java` (incl. `cover` `200`/`400` `ProblemDetail` & max-length tests), `SearchControllerTest.java`, `TagControllerTest.java`, `TrashControllerTest.java`.
+- `service/` — `BlockServiceTest.java`, `PageServiceTest.java` (incl. `cover` preset/trim/blank/unsafe-URL tests), `SearchServiceTest.java`, `TagServiceTest.java`.
 
 ---
 
@@ -87,36 +105,46 @@
 - `frontend/index.html` — Loads `Plus Jakarta Sans` & `JetBrains Mono` from Google Fonts and initializes `smartnotes-color-scheme` before first paint.
 - `frontend/vite.config.ts` — Dev server on `:5173` proxying `/api` → `http://localhost:8080`.
 - `frontend/src/main.ts` — Mounts `App.svelte`.
-- `frontend/src/app.css` — Tailwind v4 `@theme` (`ink_black`, `prussian_blue`, `dusk_blue`, `dusty_denim`, `alabaster_grey`), `--sn-*` Light/Dark `light-dark()` tokens, JetBrains Islands `.sn-island`, `.sn-btn*` chip buttons, `.sn-tree-row`, and `.sn-emoji-popover` anchor positioning.
-- `frontend/src/App.svelte` — Thin JetBrains Islands layout shell (`<Sidebar />`, `<PageBreadcrumbs />`, `<PageView />`, `Edited` timestamp + Refresh/Close/Theme controls, `Ctrl+\` & `Esc` shortcuts).
+- `frontend/src/app.css` — Light/Dark `--sn-*` tokens, JetBrains Islands `.sn-island`, `.sn-btn*` chip buttons, `.sn-tree-row`, `.sn-emoji-popover`, `.sn-trash-popover`, `.sn-action-popover`, `.sn-cover-<preset>` Light/Dark gradients + `.sn-cover-popover`, and interactive `.sn-table*` styles.
+- `frontend/src/App.svelte` — Thin JetBrains Islands layout shell (`<Sidebar />`, `<PageBreadcrumbs />`, `<PageView />`, `Edited` timestamp + **Export** + Refresh + Close + Theme controls, `Ctrl+\` & `Esc` shortcuts).
 
 ### State, API & Utilities (`frontend/src/lib/`)
-- `stores/workspace.svelte.ts` — `workspaceStore` (Svelte 5 runes): manages `sidebarHoverOpen`, `privateNotesOpen`, `quickSearchOpen`, `quickSearchMode` (`'fulltext' | 'tags'`), `rootPages`, `nodeStates` (lazy-loaded tree), `selectedPage`, `breadcrumbs`, `blocks`, `pageTags`, `userTags`, `childPages`, `createPage()`, `updateTitle()`, `updateDescription()`, `deletePage()`, `createBlock()`, `createBlocks()`, `updateBlock()`, `reorderBlocks()`, `deleteBlock()`, `attachTagToPage()`, `createAndAttachTag()`, `detachTagFromPage()`, and `deleteUserTag()`.
+- `stores/workspace.svelte.ts` — `workspaceStore` (Svelte 5 runes): manages sidebar hover/open popover state (`openPageMenuId`, `trashOpen`), `quickSearchOpen` / `quickSearchMode`, `rootPages`, `nodeStates`, `selectedPage`, `breadcrumbs`, `blocks`, `pageTags`, `userTags`, `childPages`, `savingCover` / `saveCoverError`, `exportingPageId`, `createPage()`, `updateTitle()`, `updateDescription()`, `updateCover()`, `deletePage()`, `exportPage()`, `createBlock()`, `createBlocks()`, `updateBlock()`, `reorderBlocks()`, `deleteBlock()`, and tag actions.
 - `theme.svelte.ts` — `themeStore` managing `light`/`dark` override + `prefers-color-scheme` sync.
 - `api/health.ts` — `checkBackendHealth()`.
-- `api/quote.ts` — `fetchRandomQuote()` (DummyJSON open quotes API with offline learning/education fallback).
-- `api/pages.ts` — `WorkspaceGateway` interface + `httpWorkspaceGateway` adapter (`fetchRootPages`, `fetchChildPages`, `fetchPageBlocks`, `createPage`, `updatePage`, `updatePageTitle`, `deletePage`, `createBlock`, `updateBlock`, `deleteBlock`, `fetchUserTags`, `createTag`, `deleteUserTag`, `fetchPageTags`, `detachTagFromPage`) with RFC 9457 `ProblemDetail.detail` error parsing.
-- `utils/pageTitle.ts` — `parsePageTitle()` & `composePageTitle()` (splits/combines leading emoji grapheme stored in `page.title`).
-- `utils/inlineFormat.ts` — `parseInlineSegments()` (`**bold**`, `*italic*`, `~~strike~~`, `` `code` ``, `$formula$`), `applyInlineFormat()`, rich-text DOM/Markdown helpers (`markdownToEditorHtml()`, `editorDomToMarkdown()`, `toggleRichTextFormat()`), `parseCodeBlock()`, and `composeCodeBlock()`.
-- `utils/codeHighlight.ts` — `highlightCode()` zero-dependency syntax tokenizer for `CODE` blocks (`typescript`, `javascript`, `java`, `python`, `sql`, `bash`, `json`, `html`, `css`, `yaml`).
-- `utils/markdownBlocks.ts` — `parseMarkdownToBlocks()` (splits pasted multi-line Markdown / AI responses into `H1`–`H5`, `CODE`, `IMAGE`, and `TEXT` blocks).
-- `utils/slashCommand.ts` — GitBook/Notion `/` slash-command definitions, query detection, filtering, and token stripping.
-- `utils/searchHighlight.ts` — `splitHighlightSegments()` & `buildHighlightedSnippet()` (safe declarative snippet centering & keyword highlighting).
+- `api/quote.ts` — `fetchRandomQuote()` (DummyJSON open quotes API with offline fallback).
+- `api/pages.ts` — `BlockType` (all `16` backend values), `BlockProperties`, `PageResponse` (incl. `cover`), `ExportedFile`, `parseContentDispositionFileName()`, `WorkspaceGateway`, and `httpWorkspaceGateway` (all pages/blocks/tags/search/trash + `exportPageMarkdown`).
+- `utils/pageTitle.ts` — `parsePageTitle()` & `composePageTitle()` (leading emoji grapheme).
+- `utils/pageCover.ts` — Exact `6` `COVER_PRESETS`, `isCoverPreset()`, `getCoverPreset()`, `validateCoverUrl()`, `classifyCover()`.
+- `utils/inlineFormat.ts` — Inline Markdown parsing/DOM serialization (`**bold**`, `*italic*`, `~~strike~~`, `` `code` ``, `$formula$`), typed block `properties` helpers (`language`, `alt`, `title`, `checked`), and `parseCodeBlock(content, properties)` (prefers `properties.language`, unwraps legacy fenced content).
+- `utils/codeHighlight.ts` — Zero-dependency syntax tokenizer for `CODE` blocks.
+- `utils/tableModel.ts` — Pure GFM table parser/serializer (`|` ↔ `\|`, `\n` ↔ `<br>`), `TableProperties` (`columnWidths`, `rowHeights`, `hasHeaderRow`), and aligned add/remove row/col mutations.
+- `utils/markdownBlocks.ts` — `parseMarkdownToBlocks()` (maps pasted Markdown to all native block types: `H1`–`H6`, `TODO`, `BULLETED_LIST`, `NUMBERED_LIST`, `QUOTE`, `CODE` with `properties.language`, `DIVIDER`, `TABLE` reusing `tableModel.ts`, `IMAGE` with `properties.alt`, `TEXT`).
+- `utils/slashCommand.ts` — All `16` `BLOCK_TYPE_LABELS` / `SLASH_COMMANDS` with descriptions & search keywords, plus shared `isRichTextBlockType()`.
+- `utils/commitGuard.ts` — Synchronous commit lifecycle guard preventing `Enter` + unmount `onblur` duplicate block creation.
+- `utils/searchHighlight.ts` — Safe declarative snippet centering & keyword highlighting.
 
 ### Components (`frontend/src/lib/components/`)
 - `sidebar/`
-  - `Sidebar.svelte` — `68px` folded rail (`S` logo + `Private Notes` icon + bottom `Trash` icon) expanding to `272px` hover drawer with `+` (new root page) & refresh actions, the recursive page tree, and bottom `Trash` popover trigger.
-  - `SidebarTreeItem.svelte` — Recursive lazy-expanding tree node with leading emoji (or `FileText`), title, and hover `+` (add subpage) & trash (delete page) actions.
-  - `TrashPopover.svelte` — Compact top-layer `popover="auto"` anchored beside the sidebar bottom listing soft-deleted trash-root pages (`GET /api/{userId}/trash`) with pagination and a per-row `...` menu (`Restore` wired to `POST /api/{userId}/trash/{pageId}`).
+  - `Sidebar.svelte` — `68px` folded rail expanding to `272px` hover drawer (stays open while `trashOpen` or `openPageMenuId !== null`), Search button, `+` / refresh, recursive page tree, and bottom `Trash` popover trigger.
+  - `SidebarTreeItem.svelte` — Recursive lazy-expanding tree node with leading emoji/`FileText`, title, hover `+` (add subpage), and **`...` (`MoreHorizontal`)** native `popover="auto"` action menu (**Export** + **Delete**, ready for future **Import**).
+  - `TrashPopover.svelte` — Compact top-layer `popover="auto"` listing soft-deleted trash-root pages with pagination and `Restore` action.
 - `pages/`
-  - `PageView.svelte` — Document editor with clickable emoji icon, `<InlineTextField />` title & description, `<PageTags />`, dynamic viewport/scroll-filled empty ghost-block slots, and bottom collapsible `Pages` sub-page list.
-  - `EmptyHomeQuote.svelte` — Empty-state home screen showing an educational/motivational quote, `New page`, and `New quote` actions.
-  - `QuickSearchModal.svelte` — Unified global search native `<dialog>` toggled by **double-press `Shift`** or `Cmd/Ctrl + K` (and the sidebar Search button), with accessible `Full Text` (`GET /api/{userId}/search/keyword`) and `Tags` (`GET /api/{userId}/search/`) mode tabs, `250ms` debounce, highlighted title/snippet previews, keyboard navigation, and jump-to-block highlighting.
-  - `InlineTextField.svelte` — Reusable inline click-to-edit text field (`Enter` to commit, `Escape` to cancel).
-  - `PageTags.svelte` — Lazy-loaded page tag chips with inline search/create/attach/detach tag picker popover.
-  - `PageBreadcrumbs.svelte` — Clickable ancestor breadcrumb trail in the editor top bar.
-  - `EmojiPickerPopover.svelte` — Native `popover="auto"` wrapping `emoji-picker-element` + local `emoji-picker-element-data` dataset + **Remove** icon action.
-  - `BlockRenderer.svelte` — Block list coordinator (rendered views, drag-and-drop reordering, `CODE` language selector & copy, paste-to-blocks).
-  - `BlockEditor.svelte` — Unified block editor shared by existing-block editing and empty ghost-slot creation (`/` slash commands, rich-text formatting, paste splitting).
-  - `SlashCommandMenu.svelte` — Keyboard-navigable `/` slash command popover for choosing block types.
-  - `SelectionFormatMenu.svelte` — Floating Notion-style right-click toolbar for selected text (`Bold`, `Italic`, `Strikethrough`, `Inline code`, `Formula`).
+  - `PageView.svelte` — Full-width cover banner (`preset:*` gradient or `http(s)` `<img>` with `onerror` fallback) + `Add cover` / `Change cover` / `Remove` (`<CoverPickerPopover />`), clickable emoji icon, `<InlineTextField />` title & description, `<PageTags />`, block editor/list, dynamic empty ghost-block slots, and bottom collapsible `Pages` sub-page list.
+  - `CoverPickerPopover.svelte` — Native `popover="auto"` dropdown with `6` preset swatches, custom URL **Preview-Before-Save** (`Apply cover` enabled only after `<img>` `onload`; editing resets preview), and `Remove`.
+  - `EmptyHomeQuote.svelte` — Empty-state home screen with quote, `New page`, and `New quote` actions.
+  - `QuickSearchModal.svelte` — Unified global search native `<dialog>` (double-press `Shift` or `Cmd/Ctrl + K`) with `Full Text` and `Tags` tabs, debounce, highlighted previews, keyboard nav, and jump-to-block highlight.
+  - `InlineTextField.svelte` — Reusable click-to-edit inline text field.
+  - `PageTags.svelte` — Lazy-loaded page tag chips + tag picker popover.
+  - `PageBreadcrumbs.svelte` — Clickable ancestor breadcrumb trail.
+  - `EmojiPickerPopover.svelte` — Native `popover="auto"` wrapping `emoji-picker-element` + `Remove` action.
+  - `BlockRenderer.svelte` — Renders all `16` block types (`H1`–`H6`, `TEXT`, `BULLETED_LIST`, dynamic `NUMBERED_LIST`, interactive `TODO` checkbox, `QUOTE`, `CALLOUT` with `title`, `CODE` with `properties.language` selector & copy, `DIVIDER`, interactive `<TableBlock />`, `IMAGE` with `properties.alt`), drag-and-drop reorder, and paste-to-blocks.
+  - `TableBlock.svelte` — Notion-style interactive table with inline `<textarea>` cells, `500ms` debounced save + blur flush, drag-to-resize column widths & row heights (`setPointerCapture`, single `PATCH` on `pointerup`, keyboard `role="separator"` support), add/delete rows & columns, and `hasHeaderRow` toggle.
+  - `BlockEditor.svelte` — Unified block editor with `commitGuard` (no duplicate submit), `/` slash menu, specialized inputs for `CODE` (`language`), `IMAGE` (`alt`), `CALLOUT` (`title`), `DIVIDER` (`content: '---'`), instant `3×3` `TABLE` creation, and paste splitting.
+  - `SlashCommandMenu.svelte` — Keyboard-navigable `/` slash command popover for all `16` block types with Lucide icons.
+  - `SelectionFormatMenu.svelte` — Floating right-click inline formatting toolbar (`Bold`, `Italic`, `Strikethrough`, `Inline code`, `Formula`).
+
+### Tests (`frontend/src/` — `10` files, `45` tests passing)
+- `lib/api/export.test.ts`, `lib/api/quote.test.ts`, `lib/api/search.test.ts`, `lib/api/trash.test.ts`
+- `lib/stores/workspace.test.ts`
+- `lib/utils/commitGuard.test.ts`, `lib/utils/pageCover.test.ts`, `lib/utils/richText.test.ts`, `lib/utils/searchHighlight.test.ts`, `lib/utils/tableModel.test.ts`
