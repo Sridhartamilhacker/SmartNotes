@@ -388,4 +388,51 @@ describe('WorkspaceStore (via InMemoryGateway)', () => {
     expect(store.saveCoverError).toBe('Invalid cover URL');
     expect(store.selectedPage?.cover).toBeNull();
   });
+
+  it('sanitizes block properties on create/update and preserves {} to clear stale JSON on type switch', async () => {
+    const gateway = createInMemoryGateway();
+    const sentCreates: BlockCreationRequest[] = [];
+    const sentUpdates: BlockUpdateRequest[] = [];
+    const origCreate = gateway.createBlock;
+    const origUpdate = gateway.updateBlock;
+    gateway.createBlock = async (pageId, payload, userId) => {
+      sentCreates.push(payload);
+      return origCreate(pageId, payload, userId);
+    };
+    gateway.updateBlock = async (pageId, blockId, payload, userId) => {
+      sentUpdates.push(payload);
+      return origUpdate(pageId, blockId, payload, userId);
+    };
+
+    const store = createWorkspaceStore(gateway);
+    await store.loadRootPages();
+    store.selectPage(store.rootPages[0]);
+
+    const createdTodo = await store.createBlock({
+      type: 'TODO',
+      content: 'Ship validation',
+      properties: { checked: true, language: 'java', unknown: 1 },
+      sortOrder: 0,
+    });
+    expect(sentCreates[0].properties).toEqual({ checked: true });
+
+    await store.createBlock({
+      type: 'TEXT',
+      content: 'Plain note',
+      properties: { alt: 'stale' },
+      sortOrder: 1,
+    });
+    expect(sentCreates[1].properties).toBeNull();
+
+    await store.updateBlock(createdTodo!.id, {
+      type: 'TEXT',
+      content: 'Ship validation',
+      properties: { checked: true },
+    });
+    expect(sentUpdates[0].properties).toEqual({});
+    expect(store.blocks.find((b) => b.id === createdTodo!.id)?.properties).toBeNull();
+
+    await store.updateBlock(createdTodo!.id, { sortOrder: 2 });
+    expect('properties' in sentUpdates[1]).toBe(false);
+  });
 });

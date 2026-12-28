@@ -11,7 +11,7 @@
 - `PROJECT_STRUCTURE.md` — **This file** (live map of implemented files, endpoints, and frontend modules).
 - `backend/smart-notes/` — Spring Boot 4.2.0 (Java 27, Gradle Kotlin DSL, MariaDB 12.3.4, Flyway `V1`–`V6`).
 - `frontend/` — Svelte 5 + Vite + TypeScript + Tailwind CSS v4.
-- **Current branch:** `feature/adding-cover-page` (clean working tree; next planned items include `BlockPropertiesValidator`, Markdown Import, child-page export, and Days 9–14 AI/Auth work).
+- **Current branch:** `feature/adding-block-property-validation` (next planned items include Markdown Import, child-page export, and Days 9–14 AI/Auth work).
 
 ---
 
@@ -75,13 +75,15 @@
   - `TagRepository.java` — User tag CRUD and page-tag join queries.
 - `service/`
   - `PageService.java` — `findAllRootPagesByUser`, `findAllChildPages`, `createPage`, `updatePage` (validates `cover` against `COVER_PRESETS`: `preset:midnight`, `preset:ocean`, `preset:dusk`, `preset:mist`, `preset:forest`, `preset:sunset` OR `URI`-validated `http`/`https` URL with non-blank host), `softDeletePage`, `getAllDeletedPages`, `restoreSoftDeletedPages`.
-  - `BlockService.java` — `findAllBlocksByPage`, `createBlock`, `updateBlock`, `deleteBlocks` (scoped by `userId` & `pageId`; server-side `properties` allow-list validation pending).
+  - `BlockService.java` — `findAllBlocksByPage`, `createBlock`, `updateBlock`, `deleteBlocks` (scoped by `userId` & `pageId`; validates `properties` via `BlockPropertiesValidation` using `effectiveType`, rejecting incompatible stale properties on type-only `PATCH` unless cleared with `{}`).
   - `TagService.java` — User tag & page-tag management.
   - `SearchService.java` — Tag search & MariaDB `FULLTEXT` keyword search.
   - `ImportExportService.java` — Single-page Markdown export (`export(userId, pageId)`) with safe filename sanitization (`notes-<8-char UUID>.md` fallback) and dynamic `NUMBERED_LIST` numbering.
+- `validation/`
+  - `BlockPropertiesValidation.java` — `@Component` validating `blocks.properties` across all `16` `BlockType` values (`TODO.checked`, `CODE.language <= 30`, `IMAGE.alt <= 255`, `CALLOUT.title <= 50`, `TABLE.columnWidths` max `20` in `80..800`, `TABLE.rowHeights` max `20` in `36..400`, `TABLE.hasHeaderRow` boolean; null-key safe allow-list).
 - `exception/`
-  - `GlobalExceptionHandler.java` — `@RestControllerAdvice` returning RFC 9457 `ProblemDetail` (`404`, `400` validation/type/bad-request incl. `InvalidPagePresetException`, `409` conflict, `500` catch-all).
-  - `InvalidPagePresetException.java`, `PageNotFoundException.java`, `BlockNotFoundException.java`, `TagNotFoundException.java`, `UserNotFoundException.java`.
+  - `GlobalExceptionHandler.java` — `@RestControllerAdvice` returning RFC 9457 `ProblemDetail` (`404`, `400` validation/type/bad-request incl. `InvalidPagePresetException`, `InvalidBlockPropertyException`, `InvalidPropertyValueException`, `409` conflict, `500` catch-all).
+  - `InvalidPagePresetException.java`, `InvalidBlockPropertyException.java`, `InvalidPropertyValueException.java`, `PageNotFoundException.java`, `BlockNotFoundException.java`, `TagNotFoundException.java`, `UserNotFoundException.java`.
 
 ### Resources (`src/main/resources/`)
 - `application.yaml` — MariaDB + HikariCP + Flyway + Hibernate `ddl-auto: validate` config.
@@ -92,7 +94,7 @@
 - `db/migration/V5__AddingPropertiesColumnToBlocks.sql` — Adds `properties LONGTEXT NULL CHECK (properties IS NULL OR JSON_VALID(properties))` to `blocks`.
 - `db/migration/V6__AddingCoverToPageTable.sql` — Adds `cover VARCHAR(512) NULL` to `pages`.
 
-### Tests (`src/test/java/sri/local/smart_notes/` — `118` tests passing)
+### Tests (`src/test/java/sri/local/smart_notes/` — `122` tests passing)
 - `SmartNotesApplicationTests.java`
 - `controller/` — `HealthControllerTest.java`, `PageControllerTest.java` (incl. `cover` `200`/`400` `ProblemDetail` & max-length tests), `SearchControllerTest.java`, `TagControllerTest.java`, `TrashControllerTest.java`.
 - `service/` — `BlockServiceTest.java`, `PageServiceTest.java` (incl. `cover` preset/trim/blank/unsafe-URL tests), `SearchServiceTest.java`, `TagServiceTest.java`.
@@ -116,10 +118,10 @@
 - `api/pages.ts` — `BlockType` (all `16` backend values), `BlockProperties`, `PageResponse` (incl. `cover`), `ExportedFile`, `parseContentDispositionFileName()`, `WorkspaceGateway`, and `httpWorkspaceGateway` (all pages/blocks/tags/search/trash + `exportPageMarkdown`).
 - `utils/pageTitle.ts` — `parsePageTitle()` & `composePageTitle()` (leading emoji grapheme).
 - `utils/pageCover.ts` — Exact `6` `COVER_PRESETS`, `isCoverPreset()`, `getCoverPreset()`, `validateCoverUrl()`, `classifyCover()`.
-- `utils/inlineFormat.ts` — Inline Markdown parsing/DOM serialization (`**bold**`, `*italic*`, `~~strike~~`, `` `code` ``, `$formula$`), typed block `properties` helpers (`language`, `alt`, `title`, `checked`), and `parseCodeBlock(content, properties)` (prefers `properties.language`, unwraps legacy fenced content).
+- `utils/inlineFormat.ts` — Inline Markdown parsing/DOM serialization (`**bold**`, `*italic*`, `~~strike~~`, `` `code` ``, `$formula$`), typed block `properties` helpers (`language <= 30`, `alt <= 255`, `title <= 50`, `checked`), `ALLOWED_BLOCK_PROPERTY_KEYS`, `sanitizeBlockPropertiesForType()`, `resolveBlockPropertiesForCommit()`, and `parseCodeBlock(content, properties)` (prefers `properties.language`, unwraps legacy fenced content).
 - `utils/codeHighlight.ts` — Zero-dependency syntax tokenizer for `CODE` blocks.
-- `utils/tableModel.ts` — Pure GFM table parser/serializer (`|` ↔ `\|`, `\n` ↔ `<br>`), `TableProperties` (`columnWidths`, `rowHeights`, `hasHeaderRow`), and aligned add/remove row/col mutations.
-- `utils/markdownBlocks.ts` — `parseMarkdownToBlocks()` (maps pasted Markdown to all native block types: `H1`–`H6`, `TODO`, `BULLETED_LIST`, `NUMBERED_LIST`, `QUOTE`, `CODE` with `properties.language`, `DIVIDER`, `TABLE` reusing `tableModel.ts`, `IMAGE` with `properties.alt`, `TEXT`).
+- `utils/tableModel.ts` — Pure GFM table parser/serializer (`|` ↔ `\|`, `\n` ↔ `<br>`), `TableProperties` (`columnWidths`, `rowHeights`, `hasHeaderRow`), `MAX_TABLE_COLUMNS = 20`, `MAX_TABLE_ROWS = 20`, `clampTableModel()`, and aligned/capped add/remove row/col mutations.
+- `utils/markdownBlocks.ts` — `parseMarkdownToBlocks()` (maps pasted Markdown to all native block types: `H1`–`H6`, `TODO`, `BULLETED_LIST`, `NUMBERED_LIST`, `QUOTE`, `CODE` with clamped `properties.language`, `DIVIDER`, `TABLE` reusing `tableModel.ts` with `20×20` clamping, `IMAGE` with clamped `properties.alt`, `TEXT`).
 - `utils/slashCommand.ts` — All `16` `BLOCK_TYPE_LABELS` / `SLASH_COMMANDS` with descriptions & search keywords, plus shared `isRichTextBlockType()`.
 - `utils/commitGuard.ts` — Synchronous commit lifecycle guard preventing `Enter` + unmount `onblur` duplicate block creation.
 - `utils/searchHighlight.ts` — Safe declarative snippet centering & keyword highlighting.
@@ -138,13 +140,13 @@
   - `PageTags.svelte` — Lazy-loaded page tag chips + tag picker popover.
   - `PageBreadcrumbs.svelte` — Clickable ancestor breadcrumb trail.
   - `EmojiPickerPopover.svelte` — Native `popover="auto"` wrapping `emoji-picker-element` + `Remove` action.
-  - `BlockRenderer.svelte` — Renders all `16` block types (`H1`–`H6`, `TEXT`, `BULLETED_LIST`, dynamic `NUMBERED_LIST`, interactive `TODO` checkbox, `QUOTE`, `CALLOUT` with `title`, `CODE` with `properties.language` selector & copy, `DIVIDER`, interactive `<TableBlock />`, `IMAGE` with `properties.alt`), drag-and-drop reorder, and paste-to-blocks.
-  - `TableBlock.svelte` — Notion-style interactive table with inline `<textarea>` cells, `500ms` debounced save + blur flush, drag-to-resize column widths & row heights (`setPointerCapture`, single `PATCH` on `pointerup`, keyboard `role="separator"` support), add/delete rows & columns, and `hasHeaderRow` toggle.
-  - `BlockEditor.svelte` — Unified block editor with `commitGuard` (no duplicate submit), `/` slash menu, specialized inputs for `CODE` (`language`), `IMAGE` (`alt`), `CALLOUT` (`title`), `DIVIDER` (`content: '---'`), instant `3×3` `TABLE` creation, and paste splitting.
+  - `BlockRenderer.svelte` — Renders all `16` block types (`H1`–`H6`, `TEXT`, `BULLETED_LIST`, dynamic `NUMBERED_LIST`, interactive `TODO` checkbox, `QUOTE`, `CALLOUT` with `title`, `CODE` with `properties.language` selector & copy, `DIVIDER`, interactive `<TableBlock />`, `IMAGE` with `properties.alt`), drag-and-drop reorder, sanitized property updates, and paste-to-blocks.
+  - `TableBlock.svelte` — Notion-style interactive table with inline `<textarea>` cells, `500ms` debounced save + blur flush, drag-to-resize column widths & row heights (`setPointerCapture`, single `PATCH` on `pointerup`, keyboard `role="separator"` support), add/delete rows & columns (capped at `20×20` with disabled state + live announcements), and `hasHeaderRow` toggle.
+  - `BlockEditor.svelte` — Unified block editor with `commitGuard` (no duplicate submit), `/` slash menu, specialized inputs for `CODE` (`language`, `maxlength=30`), `IMAGE` (`alt`, `maxlength=255`), `CALLOUT` (`title`, `maxlength=50`) with accessible character-count hints, `DIVIDER` (`content: '---'`), instant `3×3` `TABLE` creation, cross-type stale property clearing via `resolveBlockPropertiesForCommit()`, and paste splitting.
   - `SlashCommandMenu.svelte` — Keyboard-navigable `/` slash command popover for all `16` block types with Lucide icons.
   - `SelectionFormatMenu.svelte` — Floating right-click inline formatting toolbar (`Bold`, `Italic`, `Strikethrough`, `Inline code`, `Formula`).
 
-### Tests (`frontend/src/` — `10` files, `45` tests passing)
+### Tests (`frontend/src/` — `10` files, `51` tests passing)
 - `lib/api/export.test.ts`, `lib/api/quote.test.ts`, `lib/api/search.test.ts`, `lib/api/trash.test.ts`
 - `lib/stores/workspace.test.ts`
 - `lib/utils/commitGuard.test.ts`, `lib/utils/pageCover.test.ts`, `lib/utils/richText.test.ts`, `lib/utils/searchHighlight.test.ts`, `lib/utils/tableModel.test.ts`

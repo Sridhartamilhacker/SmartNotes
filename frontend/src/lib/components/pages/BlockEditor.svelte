@@ -2,6 +2,9 @@
   import { ChevronDown, Info } from '@lucide/svelte';
   import type { BlockProperties, BlockType } from '../../api/pages';
   import {
+    MAX_CALLOUT_TITLE_LENGTH,
+    MAX_CODE_LANGUAGE_LENGTH,
+    MAX_IMAGE_ALT_LENGTH,
     deleteTextRangeInEditor,
     editorDomToMarkdown,
     getCalloutTitleProperty,
@@ -12,19 +15,19 @@
     insertPlainTextAtSelection,
     markdownToEditorHtml,
     placeCaretAtEnd,
+    resolveBlockPropertiesForCommit,
     restoreSelectionRange,
+    sanitizeBlockPropertiesForType,
     setSelectionByTextOffsets,
     toggleRichTextFormat,
-    withCalloutTitleProperty,
-    withCodeLanguageProperty,
-    withImageAltProperty,
-    withTodoCheckedProperty,
     type InlineFormatKind,
   } from '../../utils/inlineFormat';
   import { createCommitGuard } from '../../utils/commitGuard';
   import { parseMarkdownToBlocks } from '../../utils/markdownBlocks';
   import {
     DEFAULT_COL_WIDTH,
+    MAX_TABLE_COLUMNS,
+    clampTableModel,
     createDefaultTable,
     parseTableContent,
     serializeTableContent,
@@ -84,11 +87,24 @@
     onPasteBlocks,
   }: Props = $props();
 
+  const uid = $props.id();
+  const languageInputId = $derived(`sn-block-lang-${uid}`);
+  const languageHintId = $derived(`sn-block-lang-hint-${uid}`);
+  const imageAltInputId = $derived(`sn-block-alt-${uid}`);
+  const imageAltHintId = $derived(`sn-block-alt-hint-${uid}`);
+  const calloutTitleInputId = $derived(`sn-block-callout-title-${uid}`);
+  const calloutTitleHintId = $derived(`sn-block-callout-title-hint-${uid}`);
+
   let draftType = $state<BlockType>('TEXT');
   let draftContent = $state('');
   let draftLanguage = $state('');
   let draftImageAlt = $state('');
   let draftCalloutTitle = $state('');
+  let metaBlurred = $state<{ language: boolean; alt: boolean; title: boolean }>({
+    language: false,
+    alt: false,
+    title: false,
+  });
   let containerEl = $state<HTMLDivElement | null>(null);
   let textareaEl = $state<HTMLTextAreaElement | null>(null);
   let richEl = $state<HTMLDivElement | null>(null);
@@ -102,6 +118,15 @@
   const slashQuery = $derived(slashMatch?.query ?? '');
   const filteredSlash = $derived(filterSlashCommands(slashQuery));
   const isMultilineTextarea = $derived(draftType === 'CODE' || draftType === 'TABLE');
+  const isLanguageInvalid = $derived(
+    metaBlurred.language && draftLanguage.trim().length > MAX_CODE_LANGUAGE_LENGTH,
+  );
+  const isImageAltInvalid = $derived(
+    metaBlurred.alt && draftImageAlt.trim().length > MAX_IMAGE_ALT_LENGTH,
+  );
+  const isCalloutTitleInvalid = $derived(
+    metaBlurred.title && draftCalloutTitle.trim().length > MAX_CALLOUT_TITLE_LENGTH,
+  );
 
   const commitGuard = createCommitGuard();
 
@@ -167,14 +192,22 @@
     const parsed = parseTableContent(existingText);
     const defaultTable = createDefaultTable();
     const preserved = existingText.trim();
+    const safeTableBase = sanitizeBlockPropertiesForType('TABLE', initialProperties);
 
     if (parsed) {
+      const clampedTable = clampTableModel(parsed);
       return {
-        content: serializeTableContent(parsed),
-        properties: withTableProperties(initialProperties, {
-          columnWidths: Array.from({ length: parsed.headers.length }, () => DEFAULT_COL_WIDTH),
-          hasHeaderRow: true,
-        }),
+        content: serializeTableContent(clampedTable),
+        properties: sanitizeBlockPropertiesForType(
+          'TABLE',
+          withTableProperties(safeTableBase, {
+            columnWidths: Array.from(
+              { length: Math.min(clampedTable.headers.length, MAX_TABLE_COLUMNS) },
+              () => DEFAULT_COL_WIDTH,
+            ),
+            hasHeaderRow: true,
+          }),
+        ),
       };
     }
 
@@ -184,7 +217,10 @@
 
     return {
       content: serializeTableContent(defaultTable.model),
-      properties: withTableProperties(initialProperties, defaultTable.properties),
+      properties: sanitizeBlockPropertiesForType(
+        'TABLE',
+        withTableProperties(safeTableBase, defaultTable.properties),
+      ),
     };
   }
 
@@ -224,6 +260,7 @@
     draftLanguage = initialLanguage || getCodeLanguageProperty(initialProperties) || '';
     draftImageAlt = getImageAltProperty(initialProperties) ?? '';
     draftCalloutTitle = getCalloutTitleProperty(initialProperties) ?? '';
+    metaBlurred = { language: false, alt: false, title: false };
 
     queueMicrotask(() => {
       if (initialType === 'DIVIDER' && dividerBtnEl) {
@@ -309,6 +346,7 @@
     }
 
     draftType = item.type;
+    metaBlurred = { language: false, alt: false, title: false };
     slashMatch = null;
     slashManual = false;
     slashIndex = 0;
@@ -426,34 +464,18 @@
 
     const submittedType = draftType;
     const submittedContent = submittedType === 'DIVIDER' ? '---' : draftContent;
+    const parsedTableCols =
+      submittedType === 'TABLE' ? (parseTableContent(submittedContent)?.headers.length ?? null) : null;
 
-    let baseProperties = initialProperties;
-    if (submittedType !== 'CODE' && initialType === 'CODE' && initialProperties && 'language' in initialProperties) {
-      baseProperties = withCodeLanguageProperty(initialProperties, null);
-    }
-
-    let nextProperties: BlockProperties | null | undefined = baseProperties;
-    if (submittedType === 'CODE') {
-      const updated = withCodeLanguageProperty(baseProperties, draftLanguage);
-      nextProperties = Object.keys(updated).length > 0 || initialProperties ? updated : null;
-    } else if (submittedType === 'IMAGE') {
-      const updated = withImageAltProperty(baseProperties, draftImageAlt);
-      nextProperties = Object.keys(updated).length > 0 || initialProperties ? updated : null;
-    } else if (submittedType === 'CALLOUT') {
-      const updated = withCalloutTitleProperty(baseProperties, draftCalloutTitle);
-      nextProperties = Object.keys(updated).length > 0 || initialProperties ? updated : null;
-    } else if (submittedType === 'TODO') {
-      nextProperties = withTodoCheckedProperty(baseProperties, getTodoCheckedProperty(baseProperties));
-    } else if (submittedType === 'TABLE') {
-      const parsed = parseTableContent(submittedContent);
-      if (parsed && !Array.isArray(baseProperties?.columnWidths)) {
-        const widths = Array.from({ length: parsed.headers.length }, () => DEFAULT_COL_WIDTH);
-        nextProperties = withTableProperties(baseProperties, {
-          columnWidths: widths,
-          hasHeaderRow: true,
-        });
-      }
-    }
+    const nextProperties = resolveBlockPropertiesForCommit({
+      mode,
+      submittedType,
+      initialProperties,
+      draftLanguage,
+      draftImageAlt,
+      draftCalloutTitle,
+      tableColumnCount: parsedTableCols,
+    });
 
     try {
       const result = await onCommit({
@@ -540,66 +562,111 @@
     </button>
 
     {#if draftType === 'CODE'}
-      <input
-        bind:value={draftLanguage}
-        list="sn-code-languages"
-        type="text"
-        aria-label="Programming language"
-        placeholder="Language (e.g. java, ts)"
-        disabled={saving}
-        onblur={handleBlur}
-        onkeydown={(e) => {
-          if (e.key === 'Enter') {
-            e.preventDefault();
-            textareaEl?.focus();
-          } else if (e.key === 'Escape') {
-            e.preventDefault();
-            e.stopPropagation();
-            cancel();
-          }
-        }}
-        class="w-40 rounded-full border border-[var(--sn-border)] bg-[var(--sn-bg)] px-2.5 py-0.5 text-[11px] font-mono text-[var(--sn-ink)] placeholder:text-[var(--sn-muted)] focus:outline-none"
-      />
+      <div class="flex items-center gap-1.5">
+        <label for={languageInputId} class="text-[11px] font-medium text-[var(--sn-muted)]">
+          Language
+        </label>
+        <input
+          id={languageInputId}
+          bind:value={draftLanguage}
+          list="sn-code-languages"
+          type="text"
+          maxlength={MAX_CODE_LANGUAGE_LENGTH}
+          autocorrect="off"
+          autocapitalize="none"
+          spellcheck="false"
+          aria-describedby={languageHintId}
+          aria-invalid={isLanguageInvalid ? 'true' : 'false'}
+          placeholder="e.g. java, ts"
+          disabled={saving}
+          onblur={(e) => {
+            metaBlurred.language = true;
+            handleBlur(e);
+          }}
+          onkeydown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              textareaEl?.focus();
+            } else if (e.key === 'Escape') {
+              e.preventDefault();
+              e.stopPropagation();
+              cancel();
+            }
+          }}
+          class="w-36 rounded-full border border-[var(--sn-border)] bg-[var(--sn-bg)] px-2.5 py-0.5 text-[11px] font-mono text-[var(--sn-ink)] placeholder:text-[var(--sn-muted)] focus-visible:outline-2 focus-visible:outline-[var(--sn-accent)] focus-visible:outline-offset-0"
+        />
+        <span id={languageHintId} class="text-[10px] text-[var(--sn-muted)] tabular-nums">
+          {draftLanguage.length}/{MAX_CODE_LANGUAGE_LENGTH}<span class="visually-hidden"> characters max</span>
+        </span>
+      </div>
     {:else if draftType === 'IMAGE'}
-      <input
-        bind:value={draftImageAlt}
-        type="text"
-        aria-label="Image alt text"
-        placeholder="Alt text (optional)"
-        disabled={saving}
-        onblur={handleBlur}
-        onkeydown={(e) => {
-          if (e.key === 'Enter') {
-            e.preventDefault();
-            textareaEl?.focus();
-          } else if (e.key === 'Escape') {
-            e.preventDefault();
-            e.stopPropagation();
-            cancel();
-          }
-        }}
-        class="w-48 rounded-full border border-[var(--sn-border)] bg-[var(--sn-bg)] px-2.5 py-0.5 text-[11px] text-[var(--sn-ink)] placeholder:text-[var(--sn-muted)] focus:outline-none"
-      />
+      <div class="flex items-center gap-1.5">
+        <label for={imageAltInputId} class="text-[11px] font-medium text-[var(--sn-muted)]">
+          Alt text
+        </label>
+        <input
+          id={imageAltInputId}
+          bind:value={draftImageAlt}
+          type="text"
+          maxlength={MAX_IMAGE_ALT_LENGTH}
+          aria-describedby={imageAltHintId}
+          aria-invalid={isImageAltInvalid ? 'true' : 'false'}
+          placeholder="Optional description"
+          disabled={saving}
+          onblur={(e) => {
+            metaBlurred.alt = true;
+            handleBlur(e);
+          }}
+          onkeydown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              textareaEl?.focus();
+            } else if (e.key === 'Escape') {
+              e.preventDefault();
+              e.stopPropagation();
+              cancel();
+            }
+          }}
+          class="w-48 rounded-full border border-[var(--sn-border)] bg-[var(--sn-bg)] px-2.5 py-0.5 text-[11px] text-[var(--sn-ink)] placeholder:text-[var(--sn-muted)] focus-visible:outline-2 focus-visible:outline-[var(--sn-accent)] focus-visible:outline-offset-0"
+        />
+        <span id={imageAltHintId} class="text-[10px] text-[var(--sn-muted)] tabular-nums">
+          {draftImageAlt.length}/{MAX_IMAGE_ALT_LENGTH}<span class="visually-hidden"> characters max</span>
+        </span>
+      </div>
     {:else if draftType === 'CALLOUT'}
-      <input
-        bind:value={draftCalloutTitle}
-        type="text"
-        aria-label="Callout title"
-        placeholder="Title (optional)"
-        disabled={saving}
-        onblur={handleBlur}
-        onkeydown={(e) => {
-          if (e.key === 'Enter') {
-            e.preventDefault();
-            richEl?.focus();
-          } else if (e.key === 'Escape') {
-            e.preventDefault();
-            e.stopPropagation();
-            cancel();
-          }
-        }}
-        class="w-48 rounded-full border border-[var(--sn-border)] bg-[var(--sn-bg)] px-2.5 py-0.5 text-[11px] text-[var(--sn-ink)] placeholder:text-[var(--sn-muted)] focus:outline-none"
-      />
+      <div class="flex items-center gap-1.5">
+        <label for={calloutTitleInputId} class="text-[11px] font-medium text-[var(--sn-muted)]">
+          Title
+        </label>
+        <input
+          id={calloutTitleInputId}
+          bind:value={draftCalloutTitle}
+          type="text"
+          maxlength={MAX_CALLOUT_TITLE_LENGTH}
+          aria-describedby={calloutTitleHintId}
+          aria-invalid={isCalloutTitleInvalid ? 'true' : 'false'}
+          placeholder="Optional title"
+          disabled={saving}
+          onblur={(e) => {
+            metaBlurred.title = true;
+            handleBlur(e);
+          }}
+          onkeydown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              richEl?.focus();
+            } else if (e.key === 'Escape') {
+              e.preventDefault();
+              e.stopPropagation();
+              cancel();
+            }
+          }}
+          class="w-44 rounded-full border border-[var(--sn-border)] bg-[var(--sn-bg)] px-2.5 py-0.5 text-[11px] text-[var(--sn-ink)] placeholder:text-[var(--sn-muted)] focus-visible:outline-2 focus-visible:outline-[var(--sn-accent)] focus-visible:outline-offset-0"
+        />
+        <span id={calloutTitleHintId} class="text-[10px] text-[var(--sn-muted)] tabular-nums">
+          {draftCalloutTitle.length}/{MAX_CALLOUT_TITLE_LENGTH}<span class="visually-hidden"> characters max</span>
+        </span>
+      </div>
     {/if}
 
     <span class="ms-auto text-[11px] text-[var(--sn-muted)]">

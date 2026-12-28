@@ -1,17 +1,33 @@
 import { describe, expect, it } from 'vitest';
 import {
+  ALLOWED_BLOCK_PROPERTY_KEYS,
+  MAX_CALLOUT_TITLE_LENGTH,
+  MAX_CODE_LANGUAGE_LENGTH,
+  MAX_IMAGE_ALT_LENGTH,
   composeCodeBlock,
   getCalloutTitleProperty,
   getImageAltProperty,
   getTodoCheckedProperty,
   parseCodeBlock,
   parseInlineSegments,
+  resolveBlockPropertiesForCommit,
+  sanitizeBlockPropertiesForType,
   withCalloutTitleProperty,
   withCodeLanguageProperty,
   withImageAltProperty,
   withTodoCheckedProperty,
 } from './inlineFormat';
 import { parseMarkdownTable, parseMarkdownToBlocks } from './markdownBlocks';
+import {
+  DEFAULT_COL_WIDTH,
+  MAX_COL_WIDTH,
+  MAX_ROW_HEIGHT,
+  MAX_TABLE_COLUMNS,
+  MAX_TABLE_ROWS,
+  MIN_COL_WIDTH,
+  MIN_ROW_HEIGHT,
+  parseTableContent,
+} from './tableModel';
 import {
   BLOCK_TYPE_LABELS,
   SLASH_COMMANDS,
@@ -89,6 +105,151 @@ describe('inlineFormat', () => {
     expect(withTodoCheckedProperty({ note: 'x' }, true)).toEqual({ note: 'x', checked: true });
     expect(withTodoCheckedProperty({ checked: true }, false)).toEqual({ checked: false });
   });
+
+  it('clamps string property lengths in with*Property helpers', () => {
+    const longLang = '  ' + 'TS'.repeat(25) + '  ';
+    expect(withCodeLanguageProperty({}, longLang)).toEqual({
+      language: 'ts'.repeat(MAX_CODE_LANGUAGE_LENGTH / 2),
+    });
+    expect(withImageAltProperty({}, 'a'.repeat(300)).alt).toHaveLength(MAX_IMAGE_ALT_LENGTH);
+    expect(withCalloutTitleProperty({}, 'b'.repeat(90)).title).toHaveLength(MAX_CALLOUT_TITLE_LENGTH);
+  });
+
+  it('sanitizes properties strictly for all 16 BlockType values', () => {
+    const noisyProps = {
+      checked: true,
+      language: '  TypeScript  ',
+      alt: '  Diagram  ',
+      title: '  Heads up  ',
+      columnWidths: [10, 1200, 'bad', NaN, Infinity, ...Array<number>(25).fill(200)],
+      rowHeights: [5, 900, null, ...Array<number>(25).fill(50)],
+      hasHeaderRow: false,
+      unknownKey: 'drop-me',
+    };
+
+    const noPropTypes: BlockType[] = [
+      'TEXT',
+      'H1',
+      'H2',
+      'H3',
+      'H4',
+      'H5',
+      'H6',
+      'BULLETED_LIST',
+      'NUMBERED_LIST',
+      'QUOTE',
+      'DIVIDER',
+    ];
+    expect(Object.keys(ALLOWED_BLOCK_PROPERTY_KEYS)).toHaveLength(16);
+    for (const type of noPropTypes) {
+      expect(ALLOWED_BLOCK_PROPERTY_KEYS[type]).toEqual([]);
+      expect(sanitizeBlockPropertiesForType(type, noisyProps)).toEqual({});
+    }
+
+    expect(sanitizeBlockPropertiesForType('TODO', noisyProps)).toEqual({ checked: true });
+    expect(sanitizeBlockPropertiesForType('TODO', { checked: 'yes' })).toEqual({});
+
+    expect(sanitizeBlockPropertiesForType('CODE', noisyProps)).toEqual({ language: 'typescript' });
+    expect(sanitizeBlockPropertiesForType('CODE', { language: 'x'.repeat(50) })).toEqual({
+      language: 'x'.repeat(MAX_CODE_LANGUAGE_LENGTH),
+    });
+    expect(sanitizeBlockPropertiesForType('CODE', { language: '   ' })).toEqual({});
+
+    expect(sanitizeBlockPropertiesForType('IMAGE', noisyProps)).toEqual({ alt: 'Diagram' });
+    expect(sanitizeBlockPropertiesForType('IMAGE', { alt: 'y'.repeat(300) })).toEqual({
+      alt: 'y'.repeat(MAX_IMAGE_ALT_LENGTH),
+    });
+
+    expect(sanitizeBlockPropertiesForType('CALLOUT', noisyProps)).toEqual({ title: 'Heads up' });
+    expect(sanitizeBlockPropertiesForType('CALLOUT', { title: 'z'.repeat(80) })).toEqual({
+      title: 'z'.repeat(MAX_CALLOUT_TITLE_LENGTH),
+    });
+
+    const sanitizedTable = sanitizeBlockPropertiesForType('TABLE', noisyProps);
+    expect(sanitizedTable.hasHeaderRow).toBe(false);
+    expect(sanitizedTable.columnWidths).toHaveLength(MAX_TABLE_COLUMNS);
+    expect((sanitizedTable.columnWidths as number[])[0]).toBe(MIN_COL_WIDTH);
+    expect((sanitizedTable.columnWidths as number[])[1]).toBe(MAX_COL_WIDTH);
+    expect(sanitizedTable.rowHeights).toHaveLength(MAX_TABLE_ROWS);
+    expect((sanitizedTable.rowHeights as number[])[0]).toBe(MIN_ROW_HEIGHT);
+    expect((sanitizedTable.rowHeights as number[])[1]).toBe(MAX_ROW_HEIGHT);
+    expect(Object.keys(sanitizedTable).sort()).toEqual([
+      'columnWidths',
+      'hasHeaderRow',
+      'rowHeights',
+    ]);
+    expect(
+      sanitizeBlockPropertiesForType('TABLE', {
+        columnWidths: [NaN, 'nope'],
+        rowHeights: [Infinity],
+        hasHeaderRow: 'true',
+      }),
+    ).toEqual({});
+  });
+
+  it('resolves BlockEditor commit properties and emits {} to clear stale keys on edit', () => {
+    expect(
+      resolveBlockPropertiesForCommit({
+        mode: 'edit',
+        submittedType: 'TEXT',
+        initialProperties: { checked: true },
+      }),
+    ).toEqual({});
+    expect(
+      resolveBlockPropertiesForCommit({
+        mode: 'edit',
+        submittedType: 'DIVIDER',
+        initialProperties: { alt: 'Old image' },
+      }),
+    ).toEqual({});
+    expect(
+      resolveBlockPropertiesForCommit({
+        mode: 'edit',
+        submittedType: 'H2',
+        initialProperties: { title: 'Old callout' },
+      }),
+    ).toEqual({});
+    expect(
+      resolveBlockPropertiesForCommit({
+        mode: 'edit',
+        submittedType: 'TEXT',
+        initialProperties: { columnWidths: [180, 180], hasHeaderRow: true },
+      }),
+    ).toEqual({});
+    expect(
+      resolveBlockPropertiesForCommit({
+        mode: 'edit',
+        submittedType: 'TODO',
+        initialProperties: { language: 'java' },
+      }),
+    ).toEqual({ checked: false });
+    expect(
+      resolveBlockPropertiesForCommit({
+        mode: 'edit',
+        submittedType: 'CALLOUT',
+        initialProperties: { alt: 'pic' },
+        draftCalloutTitle: 'T'.repeat(80),
+      }),
+    ).toEqual({ title: 'T'.repeat(MAX_CALLOUT_TITLE_LENGTH) });
+    expect(
+      resolveBlockPropertiesForCommit({
+        mode: 'create',
+        submittedType: 'TEXT',
+        initialProperties: null,
+      }),
+    ).toBeNull();
+    expect(
+      resolveBlockPropertiesForCommit({
+        mode: 'create',
+        submittedType: 'TABLE',
+        initialProperties: { language: 'sql' },
+        tableColumnCount: 25,
+      }),
+    ).toEqual({
+      columnWidths: Array<number>(MAX_TABLE_COLUMNS).fill(DEFAULT_COL_WIDTH),
+      hasHeaderRow: true,
+    });
+  });
 });
 
 describe('markdownBlocks', () => {
@@ -148,6 +309,38 @@ describe('markdownBlocks', () => {
     });
     expect(parseMarkdownTable('just plain text')).toBeNull();
     expect(parseMarkdownTable('---')).toBeNull();
+  });
+
+  it('clamps pasted CODE language, IMAGE alt, and oversized TABLE dimensions to backend limits', () => {
+    const longLang = 'a'.repeat(45);
+    const longAlt = 'b'.repeat(300);
+    const headers = Array.from({ length: 24 }, (_, i) => `H${i + 1}`);
+    const sep = headers.map(() => '---');
+    const dataRows = Array.from({ length: 23 }, (_, r) =>
+      headers.map((_, c) => `R${r + 1}C${c + 1}`),
+    );
+    const oversizedTable = [
+      `| ${headers.join(' | ')} |`,
+      `| ${sep.join(' | ')} |`,
+      ...dataRows.map((row) => `| ${row.join(' | ')} |`),
+    ].join('\n');
+
+    const md = [
+      `\`\`\`${longLang}\nconsole.log(1);\n\`\`\``,
+      '',
+      `![${longAlt}](https://example.com/big.png)`,
+      '',
+      oversizedTable,
+    ].join('\n');
+
+    const blocks = parseMarkdownToBlocks(md);
+    expect(blocks.map((b) => b.type)).toEqual(['CODE', 'IMAGE', 'TABLE']);
+    expect(blocks[0].properties).toEqual({ language: 'a'.repeat(MAX_CODE_LANGUAGE_LENGTH) });
+    expect(blocks[1].properties).toEqual({ alt: 'b'.repeat(MAX_IMAGE_ALT_LENGTH) });
+
+    const parsedTable = parseTableContent(blocks[2].content);
+    expect(parsedTable?.headers).toHaveLength(MAX_TABLE_COLUMNS);
+    expect(parsedTable?.rows).toHaveLength(MAX_TABLE_ROWS - 1);
   });
 });
 

@@ -1,9 +1,12 @@
 <script lang="ts">
   import { PanelTop, Plus, Trash2 } from '@lucide/svelte';
   import type { BlockResponse, BlockUpdateRequest } from '../../api/pages';
+  import { sanitizeBlockPropertiesForType } from '../../utils/inlineFormat';
   import {
     MAX_COL_WIDTH,
     MAX_ROW_HEIGHT,
+    MAX_TABLE_COLUMNS,
+    MAX_TABLE_ROWS,
     MIN_COL_WIDTH,
     MIN_ROW_HEIGHT,
     addTableColumn,
@@ -73,6 +76,8 @@
   const colCount = $derived(model.headers.length);
   const totalRowCount = $derived(1 + model.rows.length);
   const canEdit = $derived(Boolean(onUpdateBlock));
+  const canAddCol = $derived(canEdit && colCount < MAX_TABLE_COLUMNS);
+  const canAddRow = $derived(canEdit && totalRowCount < MAX_TABLE_ROWS);
   const canRemoveCol = $derived(canEdit && colCount > 1);
   const canRemoveRow = $derived(canEdit && model.rows.length > 1);
   const resizeMode = $derived(
@@ -147,11 +152,14 @@
   }
 
   function buildPropertiesPayload(nextProps: TableProperties, includeRowHeights: boolean) {
-    return withTableProperties(block.properties, {
-      columnWidths: nextProps.columnWidths,
-      rowHeights: includeRowHeights ? nextProps.rowHeights : [],
-      hasHeaderRow: nextProps.hasHeaderRow,
-    });
+    return sanitizeBlockPropertiesForType(
+      'TABLE',
+      withTableProperties(block.properties, {
+        columnWidths: nextProps.columnWidths,
+        rowHeights: includeRowHeights ? nextProps.rowHeights : [],
+        hasHeaderRow: nextProps.hasHeaderRow,
+      }),
+    );
   }
 
   async function saveContentOnly(): Promise<void> {
@@ -297,12 +305,25 @@
 
   function handleAddColumn() {
     if (!canEdit) return;
+    if (colCount >= MAX_TABLE_COLUMNS) {
+      announce(`Maximum ${MAX_TABLE_COLUMNS} columns reached`);
+      return;
+    }
     const next = addTableColumn(model, tableProps);
+    if (next.model === model) {
+      announce(`Maximum ${MAX_TABLE_COLUMNS} columns reached`);
+      return;
+    }
     model = next.model;
     tableProps = next.properties;
-    announce(`Added column ${next.model.headers.length}`);
+    const nextCount = next.model.headers.length;
+    announce(
+      nextCount >= MAX_TABLE_COLUMNS
+        ? `Added column ${nextCount}. Maximum ${MAX_TABLE_COLUMNS} columns reached`
+        : `Added column ${nextCount}`,
+    );
     void saveFullState(next.model, next.properties, hasCustomRowHeights);
-    focusCell(0, next.model.headers.length - 1);
+    focusCell(0, nextCount - 1);
   }
 
   function handleRemoveColumn(colIdx: number) {
@@ -316,11 +337,24 @@
 
   function handleAddRow() {
     if (!canEdit) return;
+    if (totalRowCount >= MAX_TABLE_ROWS) {
+      announce(`Maximum ${MAX_TABLE_ROWS} rows reached`);
+      return;
+    }
     const next = addTableRow(model, tableProps);
+    if (next.model === model) {
+      announce(`Maximum ${MAX_TABLE_ROWS} rows reached`);
+      return;
+    }
     model = next.model;
     tableProps = next.properties;
     hasCustomRowHeights = true;
-    announce(`Added row ${1 + next.model.rows.length}`);
+    const nextTotalRows = 1 + next.model.rows.length;
+    announce(
+      nextTotalRows >= MAX_TABLE_ROWS
+        ? `Added row ${nextTotalRows}. Maximum ${MAX_TABLE_ROWS} rows reached`
+        : `Added row ${nextTotalRows}`,
+    );
     void saveFullState(next.model, next.properties, hasCustomRowHeights);
     focusCell(next.model.rows.length, 0);
   }
@@ -520,6 +554,19 @@
       <span class="text-[11px] text-[var(--sn-muted)] tabular-nums">
         {colCount} × {totalRowCount}
       </span>
+      {#if !canAddCol && !canAddRow}
+        <span class="text-[11px] text-[var(--sn-muted)]">
+          Max {MAX_TABLE_COLUMNS} × {MAX_TABLE_ROWS} reached
+        </span>
+      {:else if !canAddCol}
+        <span class="text-[11px] text-[var(--sn-muted)]">
+          Max {MAX_TABLE_COLUMNS} columns
+        </span>
+      {:else if !canAddRow}
+        <span class="text-[11px] text-[var(--sn-muted)]">
+          Max {MAX_TABLE_ROWS} rows
+        </span>
+      {/if}
     </div>
 
     {#if isSaving}
@@ -793,9 +840,12 @@
     {#if canEdit}
       <button
         type="button"
+        disabled={!canAddCol}
         onclick={handleAddColumn}
-        aria-label="Add column"
-        title="Add column"
+        aria-label={canAddCol
+          ? 'Add column'
+          : `Add column (maximum ${MAX_TABLE_COLUMNS} columns reached)`}
+        title={canAddCol ? 'Add column' : `Maximum ${MAX_TABLE_COLUMNS} columns reached`}
         class="sn-btn sn-btn-ghost !min-h-full !min-w-7 !w-7 !px-0 !rounded-xl border border-transparent hover:border-[var(--sn-island-border)] opacity-60 hover:opacity-100 focus-visible:opacity-100"
       >
         <Plus class="h-3.5 w-3.5" aria-hidden="true" />
@@ -807,13 +857,14 @@
     <div class="pe-8">
       <button
         type="button"
+        disabled={!canAddRow}
         onclick={handleAddRow}
-        aria-label="Add row"
-        title="Add row"
+        aria-label={canAddRow ? 'Add row' : `Add row (maximum ${MAX_TABLE_ROWS} rows reached)`}
+        title={canAddRow ? 'Add row' : `Maximum ${MAX_TABLE_ROWS} rows reached`}
         class="sn-btn sn-btn-ghost !min-h-7 !w-full !justify-start !px-2.5 !rounded-xl !text-xs opacity-65 hover:opacity-100 focus-visible:opacity-100"
       >
         <Plus class="h-3.5 w-3.5" aria-hidden="true" />
-        <span>New row</span>
+        <span>{canAddRow ? 'New row' : `Maximum ${MAX_TABLE_ROWS} rows reached`}</span>
       </button>
     </div>
   {/if}
