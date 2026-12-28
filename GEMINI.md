@@ -83,7 +83,7 @@ Update this checklist as each day's user story is completed:
 - [x] **Day 5:** Slash Command Menu (`/`) & Markdown Shortcuts (all `16` block types + paste-to-blocks + inline rich-text formatting)
 - [ ] **Day 6:** Block Reordering, Auto-Save (`500ms`) & Light/Dark Theme *(done: drag-and-drop reorder, Light/Dark theme, `500ms` table auto-save; remaining: `Alt/Opt + Up/Down` keyboard block reorder & global editor save indicator)*
 - [x] **Day 7:** Quick Switcher (`Cmd/Ctrl + K` / double-`Shift`) & Full-Text Keyword Search (`V4` `FULLTEXT` + Tags search + highlighted jump-to-block)
-- [ ] **Day 8:** Markdown Export / Import & Seeded Portfolio Demo Notes *(done: single-page `.md` export backend + top-bar & sidebar `...` menu buttons; remaining: child-page/ZIP export, Markdown `.md` import, `BlockPropertiesValidator`, and `5+` interconnected demo seed pages)*
+- [ ] **Day 8:** Markdown Export / Import & Seeded Portfolio Demo Notes *(done: single-page `.md` export backend + top-bar & sidebar `...` menu buttons, `BlockPropertiesValidation` backend + frontend sync; remaining: child-page/ZIP export, Markdown `.md` import, and `5+` interconnected demo seed pages)*
 - [ ] **Day 9:** Note Chunking & Gemini Vector Embedding Pipeline
 - [ ] **Day 10:** AI Semantic Search (MariaDB `VECTOR(768)` + Hybrid RRF)
 - [ ] **Day 11:** AI Note Summarization & Inline Writing Actions (SSE)

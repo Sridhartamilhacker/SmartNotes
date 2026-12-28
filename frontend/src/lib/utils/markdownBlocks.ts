@@ -1,5 +1,14 @@
 import type { BlockProperties, BlockType } from '../api/pages';
-import { isTableSeparatorLine, parseTableContent, type TableModel } from './tableModel';
+import { sanitizeBlockPropertiesForType } from './inlineFormat';
+import {
+  MAX_TABLE_COLUMNS,
+  MAX_TABLE_ROWS,
+  clampTableModel,
+  isTableSeparatorLine,
+  parseTableContent,
+  serializeTableContent,
+  type TableModel,
+} from './tableModel';
 
 export interface ParsedMarkdownBlock {
   type: BlockType;
@@ -88,11 +97,11 @@ export function parseMarkdownToBlocks(input: string): ParsedMarkdownBlock[] {
         codeLines.push(lines[i]);
         i++;
       }
-      const cleanLang = lang?.trim().toLowerCase() || null;
+      const codeProps = sanitizeBlockPropertiesForType('CODE', lang ? { language: lang } : null);
       blocks.push({
         type: 'CODE',
         content: codeLines.join('\n'),
-        properties: cleanLang ? { language: cleanLang } : null,
+        properties: Object.keys(codeProps).length > 0 ? codeProps : null,
       });
       continue;
     }
@@ -120,11 +129,11 @@ export function parseMarkdownToBlocks(input: string): ParsedMarkdownBlock[] {
     const imageMatch = trimmed.match(IMAGE_RE);
     if (imageMatch) {
       flushParagraph();
-      const alt = imageMatch[1].trim();
+      const imageProps = sanitizeBlockPropertiesForType('IMAGE', { alt: imageMatch[1] });
       blocks.push({
         type: 'IMAGE',
         content: imageMatch[2].trim(),
-        properties: alt ? { alt } : null,
+        properties: Object.keys(imageProps).length > 0 ? imageProps : null,
       });
       i++;
       continue;
@@ -141,9 +150,18 @@ export function parseMarkdownToBlocks(input: string): ParsedMarkdownBlock[] {
         tableLines.push(lines[i]);
         i++;
       }
+      const rawTable = tableLines.join('\n');
+      const parsedTable = parseTableContent(rawTable);
+      const exceedsLimit =
+        parsedTable !== null &&
+        (parsedTable.headers.length > MAX_TABLE_COLUMNS ||
+          parsedTable.rows.length > MAX_TABLE_ROWS - 1);
+      const content = exceedsLimit
+        ? serializeTableContent(clampTableModel(parsedTable))
+        : rawTable;
       blocks.push({
         type: 'TABLE',
-        content: tableLines.join('\n'),
+        content,
       });
       continue;
     }

@@ -11,6 +11,7 @@ import {
   type TrashPageResponse,
   type WorkspaceGateway,
 } from '../api/pages';
+import { sanitizeBlockPropertiesForType } from '../utils/inlineFormat';
 
 export type SearchMode = 'fulltext' | 'tags';
 
@@ -790,13 +791,36 @@ class WorkspaceStore {
     }
   }
 
+  private sanitizeCreatePayload(payload: BlockCreationRequest): BlockCreationRequest {
+    if (payload.properties == null) return payload;
+    const sanitized = sanitizeBlockPropertiesForType(payload.type, payload.properties);
+    return {
+      ...payload,
+      properties: Object.keys(sanitized).length > 0 ? sanitized : null,
+    };
+  }
+
+  private sanitizeUpdatePayload(blockId: number, payload: BlockUpdateRequest): BlockUpdateRequest {
+    if (payload.properties == null) return payload;
+    const targetType = payload.type ?? this.blocks.find((b) => b.id === blockId)?.type;
+    if (!targetType) return payload;
+    return {
+      ...payload,
+      properties: sanitizeBlockPropertiesForType(targetType, payload.properties),
+    };
+  }
+
   async createBlock(payload: BlockCreationRequest): Promise<BlockResponse | null> {
     if (!this.selectedPage || this.savingBlock) return null;
     const targetPageId = this.selectedPage.id;
     this.savingBlock = true;
     this.blockActionError = null;
     try {
-      const created = await this.gateway.createBlock(targetPageId, payload, DEFAULT_USER_ID);
+      const created = await this.gateway.createBlock(
+        targetPageId,
+        this.sanitizeCreatePayload(payload),
+        DEFAULT_USER_ID,
+      );
       if (this.selectedPage?.id === targetPageId) {
         this.blocks = [...this.blocks, created].sort((a, b) => a.sortOrder - b.sortOrder);
       }
@@ -817,7 +841,11 @@ class WorkspaceStore {
     const createdList: BlockResponse[] = [];
     try {
       for (const payload of payloads) {
-        const created = await this.gateway.createBlock(targetPageId, payload, DEFAULT_USER_ID);
+        const created = await this.gateway.createBlock(
+          targetPageId,
+          this.sanitizeCreatePayload(payload),
+          DEFAULT_USER_ID,
+        );
         createdList.push(created);
       }
       if (this.selectedPage?.id === targetPageId && createdList.length > 0) {
@@ -845,7 +873,12 @@ class WorkspaceStore {
     this.savingBlock = true;
     this.blockActionError = null;
     try {
-      const updated = await this.gateway.updateBlock(targetPageId, blockId, payload, DEFAULT_USER_ID);
+      const updated = await this.gateway.updateBlock(
+        targetPageId,
+        blockId,
+        this.sanitizeUpdatePayload(blockId, payload),
+        DEFAULT_USER_ID,
+      );
       if (this.selectedPage?.id === targetPageId) {
         this.blocks = this.blocks
           .map((item) => (item.id === updated.id ? updated : item))

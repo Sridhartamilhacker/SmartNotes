@@ -14,6 +14,7 @@
     getTodoCheckedProperty,
     parseCodeBlock,
     parseInlineSegments,
+    sanitizeBlockPropertiesForType,
     withCodeLanguageProperty,
     withTodoCheckedProperty,
   } from '../../utils/inlineFormat';
@@ -125,7 +126,10 @@
     await onUpdateBlock(block.id, {
       type: 'CODE',
       content: code,
-      properties: withCodeLanguageProperty(block.properties, nextLang === 'plain' ? null : nextLang),
+      properties: sanitizeBlockPropertiesForType(
+        'CODE',
+        withCodeLanguageProperty(block.properties, nextLang === 'plain' ? null : nextLang),
+      ),
     });
   }
 
@@ -135,7 +139,10 @@
     await onUpdateBlock(block.id, {
       type: 'TODO',
       content: block.content,
-      properties: withTodoCheckedProperty(block.properties, nextChecked),
+      properties: sanitizeBlockPropertiesForType(
+        'TODO',
+        withTodoCheckedProperty(block.properties, nextChecked),
+      ),
     });
   }
 
@@ -238,33 +245,43 @@
       await onUpdateBlock(block.id, {
         type: parsedBlocks[0].type,
         content: parsedBlocks[0].content,
-        properties: parsedBlocks[0].properties ?? {},
-      });
-      remaining = parsedBlocks.slice(1);
-    } else if (parsedBlocks[0].type === 'TEXT') {
-      await onUpdateBlock(block.id, {
-        type: current.type,
-        content: current.content,
-        properties: current.properties,
+        properties: sanitizeBlockPropertiesForType(
+          parsedBlocks[0].type,
+          parsedBlocks[0].properties,
+        ),
       });
       remaining = parsedBlocks.slice(1);
     } else {
+      const hasStoredProps =
+        block.properties !== null && Object.keys(block.properties).length > 0;
+      const sanitizedCurrent = sanitizeBlockPropertiesForType(current.type, current.properties);
       await onUpdateBlock(block.id, {
         type: current.type,
         content: current.content,
-        properties: current.properties,
+        properties:
+          Object.keys(sanitizedCurrent).length > 0
+            ? sanitizedCurrent
+            : hasStoredProps
+              ? {}
+              : null,
       });
+      if (parsedBlocks[0].type === 'TEXT') {
+        remaining = parsedBlocks.slice(1);
+      }
     }
 
     if (remaining.length > 0) {
       const baseOrder = nextSortOrder();
       const created = await onCreateBlocks(
-        remaining.map((item, idx) => ({
-          type: item.type,
-          content: item.content,
-          properties: item.properties ?? null,
-          sortOrder: baseOrder + idx,
-        })),
+        remaining.map((item, idx) => {
+          const sanitized = sanitizeBlockPropertiesForType(item.type, item.properties);
+          return {
+            type: item.type,
+            content: item.content,
+            properties: Object.keys(sanitized).length > 0 ? sanitized : null,
+            sortOrder: baseOrder + idx,
+          };
+        }),
       );
       if (created.length > 0 && onReorderBlocks) {
         const createdIds = new Set(created.map((b) => b.id));
@@ -302,12 +319,15 @@
         ]
       : parsedBlocks;
     await onCreateBlocks(
-      toCreate.map((item, idx) => ({
-        type: item.type,
-        content: item.content,
-        properties: item.properties ?? null,
-        sortOrder: baseOrder + idx,
-      })),
+      toCreate.map((item, idx) => {
+        const sanitized = sanitizeBlockPropertiesForType(item.type, item.properties);
+        return {
+          type: item.type,
+          content: item.content,
+          properties: Object.keys(sanitized).length > 0 ? sanitized : null,
+          sortOrder: baseOrder + idx,
+        };
+      }),
     );
     activeSlotIndex = null;
   }

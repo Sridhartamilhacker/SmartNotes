@@ -29,6 +29,10 @@ export const DEFAULT_ROW_HEIGHT = 40;
 export const MIN_ROW_HEIGHT = 36;
 export const MAX_ROW_HEIGHT = 400;
 
+/** Backend-enforced upper bounds (`1` header row + `19` data rows = `20` visual rows). */
+export const MAX_TABLE_COLUMNS = 20;
+export const MAX_TABLE_ROWS = 20;
+
 const TABLE_SEP_CELL_RE = /^:?-{3,}:?$/;
 const ESCAPED_PIPE_RE = /\\\|/g;
 const BR_TAG_RE = /<br\s*\/?>/gi;
@@ -146,13 +150,28 @@ export function serializeTableContent(model: TableModel): string {
 }
 
 function normalizeWidthsArray(raw: unknown, count: number): number[] {
+  const safeCount = Math.max(0, Math.min(MAX_TABLE_COLUMNS, Math.trunc(count)));
   const source = Array.isArray(raw) ? raw : [];
-  return Array.from({ length: count }, (_, idx) => clampColumnWidth(source[idx]));
+  return Array.from({ length: safeCount }, (_, idx) => clampColumnWidth(source[idx]));
 }
 
 function normalizeHeightsArray(raw: unknown, count: number): number[] {
+  const safeCount = Math.max(0, Math.min(MAX_TABLE_ROWS, Math.trunc(count)));
   const source = Array.isArray(raw) ? raw : [];
-  return Array.from({ length: count }, (_, idx) => clampRowHeight(source[idx]));
+  return Array.from({ length: safeCount }, (_, idx) => clampRowHeight(source[idx]));
+}
+
+/**
+ * Caps a `TableModel` to backend limits (`MAX_TABLE_COLUMNS` columns and
+ * `MAX_TABLE_ROWS` visual rows = 1 header + 19 data rows) and normalizes row widths.
+ */
+export function clampTableModel(model: TableModel): TableModel {
+  const headers = (model.headers.length > 0 ? model.headers : ['Column 1']).slice(0, MAX_TABLE_COLUMNS);
+  const maxDataRows = MAX_TABLE_ROWS - 1;
+  const rows = model.rows
+    .slice(0, maxDataRows)
+    .map((row) => normalizeRow(row, headers.length));
+  return { headers, rows };
 }
 
 /**
@@ -164,8 +183,8 @@ export function getTableProperties(
   colCount: number,
   rowCount: number,
 ): TableProperties {
-  const safeCols = Math.max(1, Math.trunc(colCount));
-  const safeRows = Math.max(1, Math.trunc(rowCount));
+  const safeCols = Math.max(1, Math.min(MAX_TABLE_COLUMNS, Math.trunc(colCount)));
+  const safeRows = Math.max(1, Math.min(MAX_TABLE_ROWS, Math.trunc(rowCount)));
 
   return {
     columnWidths: normalizeWidthsArray(properties?.columnWidths, safeCols),
@@ -176,7 +195,7 @@ export function getTableProperties(
 
 /**
  * Merges updated `TableProperties` into an existing `block.properties` object,
- * preserving all unrelated keys and clamping numeric dimensions.
+ * preserving all unrelated keys, clamping numeric dimensions, and capping array lengths.
  * Omits `rowHeights` when passed as an empty array so default tables stay compact.
  */
 export function withTableProperties(
@@ -186,12 +205,12 @@ export function withTableProperties(
   const merged: BlockProperties = { ...(existing ?? {}) };
 
   if (next.columnWidths !== undefined) {
-    merged.columnWidths = next.columnWidths.map(clampColumnWidth);
+    merged.columnWidths = next.columnWidths.slice(0, MAX_TABLE_COLUMNS).map(clampColumnWidth);
   }
 
   if (next.rowHeights !== undefined) {
     if (next.rowHeights.length > 0) {
-      merged.rowHeights = next.rowHeights.map(clampRowHeight);
+      merged.rowHeights = next.rowHeights.slice(0, MAX_TABLE_ROWS).map(clampRowHeight);
     } else {
       delete merged.rowHeights;
     }
@@ -241,11 +260,16 @@ export function updateTableCell(
 
 /**
  * Appends a new column to the table, keeping `columnWidths` and `rowHeights` aligned.
+ * Enforces `MAX_TABLE_COLUMNS` (returns unchanged state when already at limit).
  */
 export function addTableColumn(
   model: TableModel,
   props: TableProperties,
 ): { model: TableModel; properties: TableProperties } {
+  if (model.headers.length >= MAX_TABLE_COLUMNS) {
+    return { model, properties: props };
+  }
+
   const nextColNum = model.headers.length + 1;
   const headers = [...model.headers, `Column ${nextColNum}`];
   const rows = model.rows.map((row) => [...normalizeRow(row, model.headers.length), '']);
@@ -297,11 +321,16 @@ export function removeTableColumn(
 /**
  * Appends a new blank data row to the table, keeping `rowHeights` aligned
  * with total visual rows (`1 + model.rows.length`).
+ * Enforces `MAX_TABLE_ROWS` (1 header + 19 data rows; returns unchanged state when at limit).
  */
 export function addTableRow(
   model: TableModel,
   props: TableProperties,
 ): { model: TableModel; properties: TableProperties } {
+  if (1 + model.rows.length >= MAX_TABLE_ROWS) {
+    return { model, properties: props };
+  }
+
   const colCount = Math.max(1, model.headers.length);
   const headers = model.headers.length > 0 ? [...model.headers] : ['Column 1'];
   const rows = [...model.rows.map((row) => normalizeRow(row, colCount)), Array<string>(colCount).fill('')];

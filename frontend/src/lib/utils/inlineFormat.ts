@@ -1,3 +1,38 @@
+import type { BlockProperties, BlockType } from '../api/pages';
+import {
+  DEFAULT_COL_WIDTH,
+  MAX_COL_WIDTH,
+  MAX_ROW_HEIGHT,
+  MAX_TABLE_COLUMNS,
+  MAX_TABLE_ROWS,
+  MIN_COL_WIDTH,
+  MIN_ROW_HEIGHT,
+} from './tableModel';
+
+export const MAX_CODE_LANGUAGE_LENGTH = 30;
+export const MAX_IMAGE_ALT_LENGTH = 255;
+export const MAX_CALLOUT_TITLE_LENGTH = 50;
+
+/** Backend allow-list of `block.properties` keys per `BlockType` (all 16). */
+export const ALLOWED_BLOCK_PROPERTY_KEYS: Record<BlockType, readonly string[]> = {
+  TEXT: [],
+  H1: [],
+  H2: [],
+  H3: [],
+  H4: [],
+  H5: [],
+  H6: [],
+  BULLETED_LIST: [],
+  NUMBERED_LIST: [],
+  QUOTE: [],
+  DIVIDER: [],
+  TODO: ['checked'],
+  CODE: ['language'],
+  IMAGE: ['alt'],
+  CALLOUT: ['title'],
+  TABLE: ['columnWidths', 'rowHeights', 'hasHeaderRow'],
+};
+
 export interface InlineSegment {
   text: string;
   bold: boolean;
@@ -498,16 +533,39 @@ function detectCodeLanguage(code: string): string | null {
   return null;
 }
 
+function normalizeStringValue(
+  raw: unknown,
+  maxLength?: number,
+  lowercase = false,
+): string | null {
+  if (typeof raw !== 'string') return null;
+  const base = lowercase ? raw.trim().toLowerCase() : raw.trim();
+  const normalized = maxLength !== undefined ? base.slice(0, maxLength).trim() : base;
+  return normalized || null;
+}
+
+function normalizeTableDimensionList(
+  raw: unknown,
+  min: number,
+  max: number,
+  maxItems: number,
+): number[] {
+  if (!Array.isArray(raw)) return [];
+  const result: number[] = [];
+  for (const item of raw) {
+    if (result.length >= maxItems) break;
+    if (typeof item !== 'number' || !Number.isFinite(item)) continue;
+    result.push(Math.round(Math.min(max, Math.max(min, item))));
+  }
+  return result;
+}
+
 function getStringProperty(
   properties: Record<string, unknown> | null | undefined,
   key: string,
   lowercase = false,
 ): string | null {
-  const raw = properties?.[key];
-  if (typeof raw !== 'string') return null;
-  const trimmed = raw.trim();
-  if (!trimmed) return null;
-  return lowercase ? trimmed.toLowerCase() : trimmed;
+  return normalizeStringValue(properties?.[key], undefined, lowercase);
 }
 
 function withStringProperty(
@@ -515,16 +573,143 @@ function withStringProperty(
   key: string,
   value: string | null,
   lowercase = false,
+  maxLength?: number,
 ): Record<string, unknown> {
   const next: Record<string, unknown> = { ...(existing ?? {}) };
-  const trimmed = value?.trim() ?? '';
-  const normalized = lowercase ? trimmed.toLowerCase() : trimmed;
+  const normalized = normalizeStringValue(value, maxLength, lowercase);
   if (normalized) {
     next[key] = normalized;
   } else {
     delete next[key];
   }
   return next;
+}
+
+/**
+ * Keeps only backend-allowed `properties` keys for `type`, normalizing/clamping values
+ * and dropping stale cross-type or invalid entries. Always returns `{}` when empty so
+ * backend `PATCH` clears stored JSON to SQL `NULL`.
+ */
+export function sanitizeBlockPropertiesForType(
+  type: BlockType,
+  properties?: BlockProperties | null,
+): BlockProperties {
+  if (!properties || typeof properties !== 'object') {
+    return {};
+  }
+
+  switch (type) {
+    case 'TODO':
+      return typeof properties.checked === 'boolean' ? { checked: properties.checked } : {};
+    case 'CODE': {
+      const language = normalizeStringValue(properties.language, MAX_CODE_LANGUAGE_LENGTH, true);
+      return language ? { language } : {};
+    }
+    case 'IMAGE': {
+      const alt = normalizeStringValue(properties.alt, MAX_IMAGE_ALT_LENGTH);
+      return alt ? { alt } : {};
+    }
+    case 'CALLOUT': {
+      const title = normalizeStringValue(properties.title, MAX_CALLOUT_TITLE_LENGTH);
+      return title ? { title } : {};
+    }
+    case 'TABLE': {
+      const next: BlockProperties = {};
+      const columnWidths = normalizeTableDimensionList(
+        properties.columnWidths,
+        MIN_COL_WIDTH,
+        MAX_COL_WIDTH,
+        MAX_TABLE_COLUMNS,
+      );
+      if (columnWidths.length > 0) {
+        next.columnWidths = columnWidths;
+      }
+      const rowHeights = normalizeTableDimensionList(
+        properties.rowHeights,
+        MIN_ROW_HEIGHT,
+        MAX_ROW_HEIGHT,
+        MAX_TABLE_ROWS,
+      );
+      if (rowHeights.length > 0) {
+        next.rowHeights = rowHeights;
+      }
+      if (typeof properties.hasHeaderRow === 'boolean') {
+        next.hasHeaderRow = properties.hasHeaderRow;
+      }
+      return next;
+    }
+    default:
+      return {};
+  }
+}
+
+/**
+ * Resolves the sanitized `properties` payload for a block create/edit commit.
+ * When editing a block that previously held stored JSON properties and no valid
+ * properties remain for `submittedType`, returns `{}` (not `null`) so backend
+ * `PATCH` clears stale stored JSON instead of rejecting with `400`.
+ */
+export function resolveBlockPropertiesForCommit(params: {
+  mode: 'create' | 'edit';
+  submittedType: BlockType;
+  initialProperties?: BlockProperties | null;
+  draftLanguage?: string | null;
+  draftImageAlt?: string | null;
+  draftCalloutTitle?: string | null;
+  tableColumnCount?: number | null;
+}): BlockProperties | null {
+  const {
+    mode,
+    submittedType,
+    initialProperties = null,
+    draftLanguage = null,
+    draftImageAlt = null,
+    draftCalloutTitle = null,
+    tableColumnCount = null,
+  } = params;
+
+  const sanitizedBase = sanitizeBlockPropertiesForType(submittedType, initialProperties);
+  let candidate: BlockProperties = sanitizedBase;
+
+  if (submittedType === 'CODE') {
+    candidate = sanitizeBlockPropertiesForType(
+      'CODE',
+      withCodeLanguageProperty(sanitizedBase, draftLanguage),
+    );
+  } else if (submittedType === 'IMAGE') {
+    candidate = sanitizeBlockPropertiesForType(
+      'IMAGE',
+      withImageAltProperty(sanitizedBase, draftImageAlt),
+    );
+  } else if (submittedType === 'CALLOUT') {
+    candidate = sanitizeBlockPropertiesForType(
+      'CALLOUT',
+      withCalloutTitleProperty(sanitizedBase, draftCalloutTitle),
+    );
+  } else if (submittedType === 'TODO') {
+    candidate = sanitizeBlockPropertiesForType(
+      'TODO',
+      withTodoCheckedProperty(sanitizedBase, getTodoCheckedProperty(sanitizedBase)),
+    );
+  } else if (submittedType === 'TABLE') {
+    if (tableColumnCount && tableColumnCount > 0 && !Array.isArray(sanitizedBase.columnWidths)) {
+      const clampedCols = Math.min(Math.trunc(tableColumnCount), MAX_TABLE_COLUMNS);
+      candidate = sanitizeBlockPropertiesForType('TABLE', {
+        ...sanitizedBase,
+        columnWidths: Array.from({ length: clampedCols }, () => DEFAULT_COL_WIDTH),
+        hasHeaderRow:
+          typeof sanitizedBase.hasHeaderRow === 'boolean' ? sanitizedBase.hasHeaderRow : true,
+      });
+    }
+  }
+
+  if (Object.keys(candidate).length > 0) {
+    return candidate;
+  }
+
+  const hasStoredProperties =
+    mode === 'edit' && initialProperties !== null && Object.keys(initialProperties).length > 0;
+  return hasStoredProperties ? {} : null;
 }
 
 /**
@@ -544,7 +729,7 @@ export function withCodeLanguageProperty(
   existing: Record<string, unknown> | null | undefined,
   language: string | null,
 ): Record<string, unknown> {
-  return withStringProperty(existing, 'language', language, true);
+  return withStringProperty(existing, 'language', language, true, MAX_CODE_LANGUAGE_LENGTH);
 }
 
 /**
@@ -564,7 +749,7 @@ export function withImageAltProperty(
   existing: Record<string, unknown> | null | undefined,
   alt: string | null,
 ): Record<string, unknown> {
-  return withStringProperty(existing, 'alt', alt);
+  return withStringProperty(existing, 'alt', alt, false, MAX_IMAGE_ALT_LENGTH);
 }
 
 /**
@@ -584,7 +769,7 @@ export function withCalloutTitleProperty(
   existing: Record<string, unknown> | null | undefined,
   title: string | null,
 ): Record<string, unknown> {
-  return withStringProperty(existing, 'title', title);
+  return withStringProperty(existing, 'title', title, false, MAX_CALLOUT_TITLE_LENGTH);
 }
 
 /**

@@ -4,10 +4,13 @@ import {
   DEFAULT_ROW_HEIGHT,
   MAX_COL_WIDTH,
   MAX_ROW_HEIGHT,
+  MAX_TABLE_COLUMNS,
+  MAX_TABLE_ROWS,
   MIN_COL_WIDTH,
   MIN_ROW_HEIGHT,
   addTableColumn,
   addTableRow,
+  clampTableModel,
   createDefaultTable,
   getTableProperties,
   parseTableContent,
@@ -201,5 +204,68 @@ describe('tableModel', () => {
     const blockedRow = removeTableRow(oneRow.model, oneRow.properties, 0);
     expect(blockedRow.model.rows).toHaveLength(1);
     expect(blockedRow.properties.rowHeights).toEqual([42, 90]);
+  });
+
+  it('enforces MAX_TABLE_COLUMNS (20) and MAX_TABLE_ROWS (20 visual = 1 header + 19 data) caps', () => {
+    const atColLimit = {
+      model: {
+        headers: Array.from({ length: MAX_TABLE_COLUMNS }, (_, i) => `C${i + 1}`),
+        rows: [Array<string>(MAX_TABLE_COLUMNS).fill('')],
+      },
+      properties: {
+        columnWidths: Array<number>(MAX_TABLE_COLUMNS).fill(DEFAULT_COL_WIDTH),
+        rowHeights: [DEFAULT_ROW_HEIGHT, DEFAULT_ROW_HEIGHT],
+        hasHeaderRow: true,
+      },
+    };
+    const colResult = addTableColumn(atColLimit.model, atColLimit.properties);
+    expect(colResult.model).toBe(atColLimit.model);
+    expect(colResult.properties).toBe(atColLimit.properties);
+    expect(colResult.model.headers).toHaveLength(MAX_TABLE_COLUMNS);
+
+    const atRowLimit = {
+      model: {
+        headers: ['C1'],
+        rows: Array.from({ length: MAX_TABLE_ROWS - 1 }, (_, i) => [`R${i + 1}`]),
+      },
+      properties: {
+        columnWidths: [DEFAULT_COL_WIDTH],
+        rowHeights: Array<number>(MAX_TABLE_ROWS).fill(DEFAULT_ROW_HEIGHT),
+        hasHeaderRow: true,
+      },
+    };
+    const rowResult = addTableRow(atRowLimit.model, atRowLimit.properties);
+    expect(rowResult.model).toBe(atRowLimit.model);
+    expect(rowResult.properties).toBe(atRowLimit.properties);
+    expect(1 + rowResult.model.rows.length).toBe(MAX_TABLE_ROWS);
+
+    const cappedProps = withTableProperties(
+      {},
+      {
+        columnWidths: Array<number>(28).fill(200),
+        rowHeights: Array<number>(28).fill(50),
+      },
+    );
+    expect(cappedProps.columnWidths).toHaveLength(MAX_TABLE_COLUMNS);
+    expect(cappedProps.rowHeights).toHaveLength(MAX_TABLE_ROWS);
+
+    const readCapped = getTableProperties(
+      {
+        columnWidths: Array<number>(28).fill(200),
+        rowHeights: Array<number>(28).fill(50),
+      },
+      28,
+      28,
+    );
+    expect(readCapped.columnWidths).toHaveLength(MAX_TABLE_COLUMNS);
+    expect(readCapped.rowHeights).toHaveLength(MAX_TABLE_ROWS);
+
+    const clamped = clampTableModel({
+      headers: Array.from({ length: 24 }, (_, i) => `C${i + 1}`),
+      rows: Array.from({ length: 24 }, () => Array<string>(24).fill('x')),
+    });
+    expect(clamped.headers).toHaveLength(MAX_TABLE_COLUMNS);
+    expect(clamped.rows).toHaveLength(MAX_TABLE_ROWS - 1);
+    expect(clamped.rows[0]).toHaveLength(MAX_TABLE_COLUMNS);
   });
 });
