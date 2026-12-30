@@ -1,8 +1,9 @@
 <script lang="ts">
-  import { PanelTop, Plus, Trash2 } from '@lucide/svelte';
+  import { CircleAlert, PanelTop, Plus, Trash2 } from '@lucide/svelte';
   import type { BlockResponse, BlockUpdateRequest } from '../../api/pages';
   import { sanitizeBlockPropertiesForType } from '../../utils/inlineFormat';
   import {
+    DEFAULT_COL_WIDTH,
     MAX_COL_WIDTH,
     MAX_ROW_HEIGHT,
     MAX_TABLE_COLUMNS,
@@ -75,6 +76,7 @@
 
   const colCount = $derived(model.headers.length);
   const totalRowCount = $derived(1 + model.rows.length);
+  const isOversized = $derived(colCount > MAX_TABLE_COLUMNS || totalRowCount > MAX_TABLE_ROWS);
   const canEdit = $derived(Boolean(onUpdateBlock));
   const canAddCol = $derived(canEdit && colCount < MAX_TABLE_COLUMNS);
   const canAddRow = $derived(canEdit && totalRowCount < MAX_TABLE_ROWS);
@@ -83,6 +85,35 @@
   const resizeMode = $derived(
     resizingColIdx !== null ? 'col' : resizingRowIdx !== null ? 'row' : undefined,
   );
+
+  interface TableSnapshot {
+    model: TableModel;
+    tableProps: TableProperties;
+    hasCustomRowHeights: boolean;
+    dirtyContent: boolean;
+  }
+
+  function captureSnapshot(): TableSnapshot {
+    return {
+      model,
+      tableProps,
+      hasCustomRowHeights,
+      dirtyContent,
+    };
+  }
+
+  function restoreSnapshot(snapshot: TableSnapshot) {
+    model = snapshot.model;
+    tableProps = snapshot.tableProps;
+    hasCustomRowHeights = snapshot.hasCustomRowHeights;
+    dirtyContent = snapshot.dirtyContent;
+    if (activeCellKey) {
+      const [rowStr, colStr] = activeCellKey.split(':');
+      if (Number(rowStr) >= 1 + model.rows.length || Number(colStr) >= model.headers.length) {
+        activeCellKey = null;
+      }
+    }
+  }
 
   let activeColResize: { colIdx: number; startX: number; startWidth: number } | null = null;
   let activeRowResize: { rowIdx: number; startY: number; startHeight: number } | null = null;
@@ -193,8 +224,14 @@
     nextModel: TableModel,
     nextProps: TableProperties,
     includeRowHeights: boolean,
+    rollback: TableSnapshot,
   ): Promise<void> {
     if (!onUpdateBlock) return;
+    if (isSaving) {
+      restoreSnapshot(rollback);
+      announce('Save in progress. Change reverted.');
+      return;
+    }
     clearDebounce();
     const serialized = serializeTableContent(nextModel);
     const mergedProps = buildPropertiesPayload(nextProps, includeRowHeights);
@@ -211,10 +248,12 @@
         lastSyncedContent = updated.content;
         lastSyncedPropsJson = JSON.stringify(updated.properties ?? null);
       } else {
-        dirtyContent = true;
+        restoreSnapshot(rollback);
+        announce('Unable to save table change. Reverted.');
       }
     } catch {
-      dirtyContent = true;
+      restoreSnapshot(rollback);
+      announce('Unable to save table change. Reverted.');
     } finally {
       isSaving = false;
     }
@@ -293,18 +332,19 @@
   }
 
   function handleToggleHeaderRow() {
-    if (!canEdit) return;
+    if (!canEdit || isSaving) return;
+    const rollback = captureSnapshot();
     const nextProps: TableProperties = {
       ...tableProps,
       hasHeaderRow: !tableProps.hasHeaderRow,
     };
     tableProps = nextProps;
     announce(nextProps.hasHeaderRow ? 'Header row enabled' : 'Header row disabled');
-    void saveFullState(model, nextProps, hasCustomRowHeights);
+    void saveFullState(model, nextProps, hasCustomRowHeights, rollback);
   }
 
   function handleAddColumn() {
-    if (!canEdit) return;
+    if (!canEdit || isSaving) return;
     if (colCount >= MAX_TABLE_COLUMNS) {
       announce(`Maximum ${MAX_TABLE_COLUMNS} columns reached`);
       return;
@@ -314,6 +354,7 @@
       announce(`Maximum ${MAX_TABLE_COLUMNS} columns reached`);
       return;
     }
+    const rollback = captureSnapshot();
     model = next.model;
     tableProps = next.properties;
     const nextCount = next.model.headers.length;
@@ -322,21 +363,23 @@
         ? `Added column ${nextCount}. Maximum ${MAX_TABLE_COLUMNS} columns reached`
         : `Added column ${nextCount}`,
     );
-    void saveFullState(next.model, next.properties, hasCustomRowHeights);
+    void saveFullState(next.model, next.properties, hasCustomRowHeights, rollback);
     focusCell(0, nextCount - 1);
   }
 
   function handleRemoveColumn(colIdx: number) {
-    if (!canRemoveCol) return;
+    if (!canRemoveCol || isSaving) return;
     const next = removeTableColumn(model, tableProps, colIdx);
+    if (next.model === model) return;
+    const rollback = captureSnapshot();
     model = next.model;
     tableProps = next.properties;
     announce(`Removed column ${colIdx + 1}`);
-    void saveFullState(next.model, next.properties, hasCustomRowHeights);
+    void saveFullState(next.model, next.properties, hasCustomRowHeights, rollback);
   }
 
   function handleAddRow() {
-    if (!canEdit) return;
+    if (!canEdit || isSaving) return;
     if (totalRowCount >= MAX_TABLE_ROWS) {
       announce(`Maximum ${MAX_TABLE_ROWS} rows reached`);
       return;
@@ -346,6 +389,7 @@
       announce(`Maximum ${MAX_TABLE_ROWS} rows reached`);
       return;
     }
+    const rollback = captureSnapshot();
     model = next.model;
     tableProps = next.properties;
     hasCustomRowHeights = true;
@@ -355,23 +399,25 @@
         ? `Added row ${nextTotalRows}. Maximum ${MAX_TABLE_ROWS} rows reached`
         : `Added row ${nextTotalRows}`,
     );
-    void saveFullState(next.model, next.properties, hasCustomRowHeights);
+    void saveFullState(next.model, next.properties, hasCustomRowHeights, rollback);
     focusCell(next.model.rows.length, 0);
   }
 
   function handleRemoveRow(dataRowIdx: number) {
-    if (!canRemoveRow) return;
+    if (!canRemoveRow || isSaving) return;
     const next = removeTableRow(model, tableProps, dataRowIdx);
+    if (next.model === model) return;
+    const rollback = captureSnapshot();
     model = next.model;
     tableProps = next.properties;
     hasCustomRowHeights = true;
     announce(`Removed row ${dataRowIdx + 2}`);
-    void saveFullState(next.model, next.properties, hasCustomRowHeights);
+    void saveFullState(next.model, next.properties, hasCustomRowHeights, rollback);
   }
 
   // Column drag-to-resize (pointer capture + 60 FPS preview + single PATCH on pointerup)
   function startColResize(colIdx: number, event: PointerEvent) {
-    if (!canEdit || event.button !== 0) return;
+    if (!canEdit || isSaving || event.button !== 0 || colIdx >= tableProps.columnWidths.length) return;
     event.preventDefault();
     event.stopPropagation();
 
@@ -379,7 +425,7 @@
     activeColResize = {
       colIdx,
       startX: event.clientX,
-      startWidth: tableProps.columnWidths[colIdx] ?? MIN_COL_WIDTH,
+      startWidth: tableProps.columnWidths[colIdx],
     };
     resizingColIdx = colIdx;
     handle.setPointerCapture(event.pointerId);
@@ -419,33 +465,42 @@
 
     const finalWidth = tableProps.columnWidths[colIdx];
     if (finalWidth !== startWidth) {
+      const reverted = [...tableProps.columnWidths];
+      reverted[colIdx] = startWidth;
+      const rollback: TableSnapshot = {
+        model,
+        tableProps: { ...tableProps, columnWidths: reverted },
+        hasCustomRowHeights,
+        dirtyContent,
+      };
       announce(`Column ${colIdx + 1} width ${finalWidth} pixels`);
-      void saveFullState(model, tableProps, hasCustomRowHeights);
+      void saveFullState(model, tableProps, hasCustomRowHeights, rollback);
     }
   }
 
   function handleColResizeKeydown(colIdx: number, event: KeyboardEvent) {
-    if (!canEdit) return;
+    if (!canEdit || isSaving || colIdx >= tableProps.columnWidths.length) return;
     if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
     event.preventDefault();
     event.stopPropagation();
 
     const step = event.shiftKey ? KEYBOARD_RESIZE_LARGE_STEP : KEYBOARD_RESIZE_STEP;
     const delta = event.key === 'ArrowRight' ? step : -step;
-    const current = tableProps.columnWidths[colIdx] ?? MIN_COL_WIDTH;
+    const current = tableProps.columnWidths[colIdx];
     const nextWidth = clampColumnWidth(current + delta);
     if (nextWidth === current) return;
 
+    const rollback = captureSnapshot();
     const nextWidths = [...tableProps.columnWidths];
     nextWidths[colIdx] = nextWidth;
     tableProps = { ...tableProps, columnWidths: nextWidths };
     announce(`Column ${colIdx + 1} width ${nextWidth} pixels`);
-    void saveFullState(model, tableProps, hasCustomRowHeights);
+    void saveFullState(model, tableProps, hasCustomRowHeights, rollback);
   }
 
   // Row drag-to-resize (pointer capture + 60 FPS preview + single PATCH on pointerup)
   function startRowResize(visualRowIdx: number, event: PointerEvent) {
-    if (!canEdit || event.button !== 0) return;
+    if (!canEdit || isSaving || event.button !== 0 || visualRowIdx >= tableProps.rowHeights.length) return;
     event.preventDefault();
     event.stopPropagation();
 
@@ -453,7 +508,7 @@
     activeRowResize = {
       rowIdx: visualRowIdx,
       startY: event.clientY,
-      startHeight: tableProps.rowHeights[visualRowIdx] ?? MIN_ROW_HEIGHT,
+      startHeight: tableProps.rowHeights[visualRowIdx],
     };
     resizingRowIdx = visualRowIdx;
     handle.setPointerCapture(event.pointerId);
@@ -493,30 +548,39 @@
 
     const finalHeight = tableProps.rowHeights[rowIdx];
     if (finalHeight !== startHeight) {
+      const reverted = [...tableProps.rowHeights];
+      reverted[rowIdx] = startHeight;
+      const rollback: TableSnapshot = {
+        model,
+        tableProps: { ...tableProps, rowHeights: reverted },
+        hasCustomRowHeights,
+        dirtyContent,
+      };
       hasCustomRowHeights = true;
       announce(`Row ${rowIdx + 1} height ${finalHeight} pixels`);
-      void saveFullState(model, tableProps, true);
+      void saveFullState(model, tableProps, true, rollback);
     }
   }
 
   function handleRowResizeKeydown(visualRowIdx: number, event: KeyboardEvent) {
-    if (!canEdit) return;
+    if (!canEdit || isSaving || visualRowIdx >= tableProps.rowHeights.length) return;
     if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
     event.preventDefault();
     event.stopPropagation();
 
     const step = event.shiftKey ? KEYBOARD_RESIZE_LARGE_STEP : KEYBOARD_RESIZE_STEP;
     const delta = event.key === 'ArrowDown' ? step : -step;
-    const current = tableProps.rowHeights[visualRowIdx] ?? MIN_ROW_HEIGHT;
+    const current = tableProps.rowHeights[visualRowIdx];
     const nextHeight = clampRowHeight(current + delta);
     if (nextHeight === current) return;
 
+    const rollback = captureSnapshot();
     const nextHeights = [...tableProps.rowHeights];
     nextHeights[visualRowIdx] = nextHeight;
     tableProps = { ...tableProps, rowHeights: nextHeights };
     hasCustomRowHeights = true;
     announce(`Row ${visualRowIdx + 1} height ${nextHeight} pixels`);
-    void saveFullState(model, tableProps, true);
+    void saveFullState(model, tableProps, true, rollback);
   }
 
   function rowHeightStyle(visualRowIdx: number): string | undefined {
@@ -539,6 +603,7 @@
       {#if canEdit}
         <button
           type="button"
+          disabled={isSaving}
           onclick={handleToggleHeaderRow}
           aria-pressed={tableProps.hasHeaderRow}
           title={tableProps.hasHeaderRow ? 'Disable header row styling' : 'Enable header row styling'}
@@ -574,6 +639,18 @@
     {/if}
   </div>
 
+  {#if isOversized}
+    <div
+      role="alert"
+      class="flex items-center gap-2 rounded-xl bg-[var(--sn-danger-surface)] px-3 py-2 text-xs font-medium text-[var(--sn-danger)]"
+    >
+      <CircleAlert class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+      <span>
+        Table exceeds {MAX_TABLE_COLUMNS}×{MAX_TABLE_ROWS} limit ({colCount} × {totalRowCount}). Remove extra columns or rows to keep it within limit.
+      </span>
+    </div>
+  {/if}
+
   <!-- Table + right-edge add-column rail -->
   <div class="flex items-stretch gap-1">
     <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
@@ -588,8 +665,8 @@
           {#if canEdit}
             <col style="width: 36px;" />
           {/if}
-          {#each tableProps.columnWidths as width, colIdx (colIdx)}
-            <col style="width: {width}px;" />
+          {#each model.headers as _header, colIdx (colIdx)}
+            <col style="width: {tableProps.columnWidths[colIdx] ?? DEFAULT_COL_WIDTH}px;" />
           {/each}
         </colgroup>
 
@@ -634,6 +711,7 @@
                   {#if canRemoveCol}
                     <button
                       type="button"
+                      disabled={isSaving}
                       onclick={() => handleRemoveColumn(colIdx)}
                       aria-label={`Delete column ${colIdx + 1}`}
                       title={`Delete column ${colIdx + 1}`}
@@ -653,7 +731,7 @@
                       aria-label={`Resize column ${colIdx + 1} width. Use Left and Right arrow keys.`}
                       aria-valuemin={MIN_COL_WIDTH}
                       aria-valuemax={MAX_COL_WIDTH}
-                      aria-valuenow={tableProps.columnWidths[colIdx]}
+                      aria-valuenow={tableProps.columnWidths[colIdx] ?? DEFAULT_COL_WIDTH}
                       data-active={resizingColIdx === colIdx ? 'true' : undefined}
                       onpointerdown={(e) => startColResize(colIdx, e)}
                       onpointermove={moveColResize}
@@ -722,6 +800,7 @@
                   {#if canRemoveCol}
                     <button
                       type="button"
+                      disabled={isSaving}
                       onclick={() => handleRemoveColumn(colIdx)}
                       aria-label={`Delete column ${colIdx + 1}`}
                       title={`Delete column ${colIdx + 1}`}
@@ -741,7 +820,7 @@
                       aria-label={`Resize column ${colIdx + 1} width. Use Left and Right arrow keys.`}
                       aria-valuemin={MIN_COL_WIDTH}
                       aria-valuemax={MAX_COL_WIDTH}
-                      aria-valuenow={tableProps.columnWidths[colIdx]}
+                      aria-valuenow={tableProps.columnWidths[colIdx] ?? DEFAULT_COL_WIDTH}
                       data-active={resizingColIdx === colIdx ? 'true' : undefined}
                       onpointerdown={(e) => startColResize(colIdx, e)}
                       onpointermove={moveColResize}
@@ -776,6 +855,7 @@
                   {#if canRemoveRow}
                     <button
                       type="button"
+                      disabled={isSaving}
                       onclick={() => handleRemoveRow(dataRowIdx)}
                       aria-label={`Delete row ${visualRowIdx + 1}`}
                       title={`Delete row ${visualRowIdx + 1}`}
@@ -840,7 +920,7 @@
     {#if canEdit}
       <button
         type="button"
-        disabled={!canAddCol}
+        disabled={!canAddCol || isSaving}
         onclick={handleAddColumn}
         aria-label={canAddCol
           ? 'Add column'
@@ -857,7 +937,7 @@
     <div class="pe-8">
       <button
         type="button"
-        disabled={!canAddRow}
+        disabled={!canAddRow || isSaving}
         onclick={handleAddRow}
         aria-label={canAddRow ? 'Add row' : `Add row (maximum ${MAX_TABLE_ROWS} rows reached)`}
         title={canAddRow ? 'Add row' : `Maximum ${MAX_TABLE_ROWS} rows reached`}
