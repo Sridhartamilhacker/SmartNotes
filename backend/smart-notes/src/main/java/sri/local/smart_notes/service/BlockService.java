@@ -39,6 +39,9 @@ public class BlockService {
         if(req.parentId() != null){
             validateBlock(req.parentId(),pageId);
         }
+        if (req.type() == BlockType.TABLE) {
+            propertiesValidation.validateTableContent(req.content());
+        }
         propertiesValidation.validate(req.type(),req.properties());
         var savedBlock = blockRepository.save(req.toEntity(pageId));
         return BlockResponse.fromEntity(savedBlock);
@@ -60,15 +63,19 @@ public class BlockService {
             }
             block.setParentBlockId(req.parentBlockId());
         }
-        if(req.content() != null){
-            block.setContent(req.content());
-        }
         BlockType effectiveType = req.type() != null ? req.type() : block.getType();
+        if(effectiveType == BlockType.TABLE){
+            String effectiveContent = req.content() != null ? req.content() : block.getContent();
+            propertiesValidation.validateTableContent(effectiveContent);
+        }
         if (req.properties() != null) {
             propertiesValidation.validate(effectiveType, req.properties());
             block.setProperties(req.properties());
         } else if (req.type() != null && req.type() != block.getType()) {
             propertiesValidation.validate(effectiveType, block.getProperties());
+        }
+        if(req.content() != null){
+            block.setContent(req.content());
         }
         if (req.type() != null) {
             block.setType(req.type());

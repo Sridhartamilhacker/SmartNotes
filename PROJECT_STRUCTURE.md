@@ -75,12 +75,12 @@
   - `TagRepository.java` — User tag CRUD and page-tag join queries.
 - `service/`
   - `PageService.java` — `findAllRootPagesByUser`, `findAllChildPages`, `createPage`, `updatePage` (validates `cover` against `COVER_PRESETS`: `preset:midnight`, `preset:ocean`, `preset:dusk`, `preset:mist`, `preset:forest`, `preset:sunset` OR `URI`-validated `http`/`https` URL with non-blank host), `softDeletePage`, `getAllDeletedPages`, `restoreSoftDeletedPages`.
-  - `BlockService.java` — `findAllBlocksByPage`, `createBlock`, `updateBlock`, `deleteBlocks` (scoped by `userId` & `pageId`; validates `properties` via `BlockPropertiesValidation` using `effectiveType`, rejecting incompatible stale properties on type-only `PATCH` unless cleared with `{}`).
+  - `BlockService.java` — `findAllBlocksByPage`, `createBlock`, `updateBlock`, `deleteBlocks` (scoped by `userId` & `pageId`; validates `properties` and `TABLE` `content` via `BlockPropertiesValidation` using `effectiveType`/`effectiveContent`, rejecting incompatible stale properties on type-only `PATCH` unless cleared with `{}`).
   - `TagService.java` — User tag & page-tag management.
   - `SearchService.java` — Tag search & MariaDB `FULLTEXT` keyword search.
   - `ImportExportService.java` — Single-page Markdown export (`export(userId, pageId)`) with safe filename sanitization (`notes-<8-char UUID>.md` fallback) and dynamic `NUMBERED_LIST` numbering.
 - `validation/`
-  - `BlockPropertiesValidation.java` — `@Component` validating `blocks.properties` across all `16` `BlockType` values (`TODO.checked`, `CODE.language <= 30`, `IMAGE.alt <= 255`, `CALLOUT.title <= 50`, `TABLE.columnWidths` max `20` in `80..800`, `TABLE.rowHeights` max `20` in `36..400`, `TABLE.hasHeaderRow` boolean; null-key safe allow-list).
+  - `BlockPropertiesValidation.java` — `@Component` validating `blocks.properties` across all `16` `BlockType` values (`TODO.checked`, `CODE.language <= 30`, `IMAGE.alt <= 255`, `CALLOUT.title <= 50`, `TABLE.columnWidths` max `20` in `80..800`, `TABLE.rowHeights` max `20` in `36..400`, `TABLE.hasHeaderRow` boolean; null-key safe allow-list) plus `validateTableContent()` (GFM unescaped-`|` column & visual row cap at `20×20`).
 - `exception/`
   - `GlobalExceptionHandler.java` — `@RestControllerAdvice` returning RFC 9457 `ProblemDetail` (`404`, `400` validation/type/bad-request incl. `InvalidPagePresetException`, `InvalidBlockPropertyException`, `InvalidPropertyValueException`, `409` conflict, `500` catch-all).
   - `InvalidPagePresetException.java`, `InvalidBlockPropertyException.java`, `InvalidPropertyValueException.java`, `PageNotFoundException.java`, `BlockNotFoundException.java`, `TagNotFoundException.java`, `UserNotFoundException.java`.
@@ -141,12 +141,12 @@
   - `PageBreadcrumbs.svelte` — Clickable ancestor breadcrumb trail.
   - `EmojiPickerPopover.svelte` — Native `popover="auto"` wrapping `emoji-picker-element` + `Remove` action.
   - `BlockRenderer.svelte` — Renders all `16` block types (`H1`–`H6`, `TEXT`, `BULLETED_LIST`, dynamic `NUMBERED_LIST`, interactive `TODO` checkbox, `QUOTE`, `CALLOUT` with `title`, `CODE` with `properties.language` selector & copy, `DIVIDER`, interactive `<TableBlock />`, `IMAGE` with `properties.alt`), drag-and-drop reorder, sanitized property updates, and paste-to-blocks.
-  - `TableBlock.svelte` — Notion-style interactive table with inline `<textarea>` cells, `500ms` debounced save + blur flush, drag-to-resize column widths & row heights (`setPointerCapture`, single `PATCH` on `pointerup`, keyboard `role="separator"` support), add/delete rows & columns (capped at `20×20` with disabled state + live announcements), and `hasHeaderRow` toggle.
+  - `TableBlock.svelte` — Notion-style interactive table with inline `<textarea>` cells, `500ms` debounced save + blur flush, drag-to-resize column widths & row heights (`setPointerCapture`, single `PATCH` on `pointerup`, keyboard `role="separator"` support), add/delete rows & columns (capped at `20×20` with disabled state, `isSaving` guard, snapshot rollback on API error, oversized table warning banner, and live announcements), and `hasHeaderRow` toggle.
   - `BlockEditor.svelte` — Unified block editor with `commitGuard` (no duplicate submit), `/` slash menu, specialized inputs for `CODE` (`language`, `maxlength=30`), `IMAGE` (`alt`, `maxlength=255`), `CALLOUT` (`title`, `maxlength=50`) with accessible character-count hints, `DIVIDER` (`content: '---'`), instant `3×3` `TABLE` creation, cross-type stale property clearing via `resolveBlockPropertiesForCommit()`, and paste splitting.
   - `SlashCommandMenu.svelte` — Keyboard-navigable `/` slash command popover for all `16` block types with Lucide icons.
   - `SelectionFormatMenu.svelte` — Floating right-click inline formatting toolbar (`Bold`, `Italic`, `Strikethrough`, `Inline code`, `Formula`).
 
-### Tests (`frontend/src/` — `10` files, `51` tests passing)
+### Tests (`frontend/src/` — `10` files, `52` tests passing)
 - `lib/api/export.test.ts`, `lib/api/quote.test.ts`, `lib/api/search.test.ts`, `lib/api/trash.test.ts`
 - `lib/stores/workspace.test.ts`
 - `lib/utils/commitGuard.test.ts`, `lib/utils/pageCover.test.ts`, `lib/utils/richText.test.ts`, `lib/utils/searchHighlight.test.ts`, `lib/utils/tableModel.test.ts`

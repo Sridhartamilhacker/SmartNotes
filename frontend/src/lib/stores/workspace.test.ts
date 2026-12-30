@@ -435,4 +435,39 @@ describe('WorkspaceStore (via InMemoryGateway)', () => {
     await store.updateBlock(createdTodo!.id, { sortOrder: 2 });
     expect('properties' in sentUpdates[1]).toBe(false);
   });
+
+  it('returns null, records server detail in blockActionError, and leaves blocks unchanged when updateBlock fails with InvalidPropertyValueException', async () => {
+    const gateway = createInMemoryGateway();
+    const store = createWorkspaceStore(gateway);
+    await store.loadRootPages();
+    store.selectPage(store.rootPages[0]);
+
+    const originalContent = '| A |\n| --- |\n| 1 |';
+    const originalProps = { columnWidths: [180], hasHeaderRow: true };
+    const created = await store.createBlock({
+      type: 'TABLE',
+      content: originalContent,
+      properties: originalProps,
+      sortOrder: 0,
+    });
+    expect(created).not.toBeNull();
+
+    const detailMessage = 'columnWidths must contain at most 20 items';
+    gateway.updateBlock = async () => {
+      throw new Error(detailMessage);
+    };
+
+    const updated = await store.updateBlock(created!.id, {
+      type: 'TABLE',
+      content: '| A | B |\n| --- | --- |\n| 1 |  |',
+      properties: { columnWidths: Array<number>(21).fill(180), hasHeaderRow: true },
+    });
+
+    expect(updated).toBeNull();
+    expect(store.savingBlock).toBe(false);
+    expect(store.blockActionError).toBe(detailMessage);
+    expect(store.blocks).toHaveLength(1);
+    expect(store.blocks[0].content).toBe(originalContent);
+    expect(store.blocks[0].properties).toEqual(originalProps);
+  });
 });
